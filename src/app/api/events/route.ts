@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth, isAuthConfigured } from "@/auth";
 import { getDb, isDbConfigured } from "@/db";
 import { events } from "@/db/schema";
+import { readJson } from "@/lib/server/readJson";
 
 /** Batched first-party usage events (see src/lib/track.ts). */
 
@@ -29,15 +30,9 @@ export async function POST(req: Request) {
   // No database (e.g. local dev without DATABASE_URL): accept and drop.
   if (!isDbConfigured()) return new NextResponse(null, { status: 204 });
 
-  const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) return NextResponse.json({ error: "too_large" }, { status: 413 });
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
-  }
-  const list = (body as { events?: unknown })?.events;
+  const body = await readJson(req, MAX_BODY_BYTES);
+  if ("error" in body) return body.error;
+  const list = (body.value as { events?: unknown })?.events;
   if (!Array.isArray(list)) return NextResponse.json({ error: "invalid_events" }, { status: 400 });
 
   let userId: string | null = null;

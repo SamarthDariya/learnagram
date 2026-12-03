@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth, isAuthConfigured } from "@/auth";
 import { getDb } from "@/db";
-import { mergeStates } from "@/lib/merge";
-import { deleteUserState, loadUserState, saveUserState } from "@/lib/server/userState";
+import { deleteUserState, loadUserState, syncUserState } from "@/lib/server/userState";
+import { readJson } from "@/lib/server/readJson";
 import { sanitizeState } from "@/lib/validate";
 
 /**
@@ -33,20 +33,12 @@ export async function POST(req: Request) {
   const u = await requireUser();
   if ("error" in u) return u.error;
 
-  const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) return NextResponse.json({ error: "too_large" }, { status: 413 });
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
-  }
-  const incoming = sanitizeState((body as { state?: unknown })?.state);
+  const body = await readJson(req, MAX_BODY_BYTES);
+  if ("error" in body) return body.error;
+  const incoming = sanitizeState((body.value as { state?: unknown })?.state, Date.now());
   if (!incoming) return NextResponse.json({ error: "invalid_state" }, { status: 400 });
 
-  const db = getDb();
-  const merged = mergeStates(await loadUserState(db, u.userId), incoming);
-  await saveUserState(db, u.userId, merged);
+  const merged = await syncUserState(getDb(), u.userId, incoming);
   return NextResponse.json({ state: merged });
 }
 

@@ -3,10 +3,38 @@ import { eq, sql } from "drizzle-orm";
 import type { DB } from "@/db";
 import { learningDays, userConcepts, userSettings } from "@/db/schema";
 import type { Difficulty, TopicId } from "@/content/types";
+import { mergeStates } from "../merge";
 import { DEFAULT_STATE, type UserState } from "../state";
 
+/** Either the database or an open transaction. */
+type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
+type Executor = DB | Tx;
+
+/**
+ * Merge a device's copy into the account in one transaction.
+ * The user's settings row is locked (SELECT … FOR UPDATE), so two devices syncing at the
+ * same moment are applied one after the other and neither change is lost.
+ */
+export async function syncUserState(
+  db: DB,
+  userId: string,
+  incoming: UserState,
+  /** tests only: runs between reading and writing, to force overlapping syncs */
+  testHook?: { afterRead?: () => Promise<void> },
+): Promise<UserState> {
+  return db.transaction(async (tx) => {
+    await tx.insert(userSettings).values({ userId }).onConflictDoNothing();
+    await tx.select({ userId: userSettings.userId }).from(userSettings).where(eq(userSettings.userId, userId)).for("update");
+    const stored = await loadUserState(tx, userId);
+    await testHook?.afterRead?.();
+    const merged = mergeStates(stored, incoming);
+    await writeUserState(tx, userId, merged);
+    return merged;
+  });
+}
+
 /** Map the relational tables to the client's UserState shape. */
-export async function loadUserState(db: DB, userId: string): Promise<UserState> {
+export async function loadUserState(db: Executor, userId: string): Promise<UserState> {
   const [settings] = await db.select().from(userSettings).where(eq(userSettings.userId, userId));
   const concepts = await db.select().from(userConcepts).where(eq(userConcepts.userId, userId));
   const dayRows = await db.select().from(learningDays).where(eq(learningDays.userId, userId));
@@ -53,7 +81,11 @@ export async function loadUserState(db: DB, userId: string): Promise<UserState> 
 
 /** Write a (merged) UserState back to the tables in one transaction. */
 export async function saveUserState(db: DB, userId: string, s: UserState) {
-  await db.transaction(async (tx) => {
+  await db.transaction((tx) => writeUserState(tx, userId, s));
+}
+
+async function writeUserState(tx: Executor, userId: string, s: UserState) {
+  {
     // A newer reset means the stored rows are stale: clear them before writing the merged state.
     const [current] = await tx.select({ resetAt: userSettings.resetAt }).from(userSettings).where(eq(userSettings.userId, userId));
     if (s.resetAt > (current?.resetAt ?? 0)) {
@@ -136,10 +168,10 @@ export async function saveUserState(db: DB, userId: string, s: UserState) {
     for (let i = 0; i < dayRows.length; i += 1000) {
       await tx.insert(learningDays).values(dayRows.slice(i, i + 1000)).onConflictDoNothing();
     }
-  });
+  }
 }
 
 /** Hard reset from the server side: same effect as a "Reset progress" from a device. */
 export async function deleteUserState(db: DB, userId: string) {
-  await saveUserState(db, userId, { ...DEFAULT_STATE, resetAt: Date.now() });
+  await syncUserState(db, userId, { ...DEFAULT_STATE, resetAt: Date.now() });
 }

@@ -1,4 +1,4 @@
-import type { ConceptProgress, UserState } from "./state";
+import { DEFAULT_STATE, type ConceptProgress, type UserState } from "./state";
 
 /**
  * Merge two copies of a user's learning state (e.g. this device + the server).
@@ -89,7 +89,9 @@ function dropBefore(s: UserState, cut: number): UserState {
   }
   const settingsKept = (s.settingsChangedAt ?? 0) > cut;
   return {
-    ...(settingsKept ? s : { ...s, level: 1, dailyGoal: 10, interests: [], onboarded: false }),
+    ...(settingsKept
+      ? s
+      : { ...s, level: DEFAULT_STATE.level, dailyGoal: DEFAULT_STATE.dailyGoal, interests: DEFAULT_STATE.interests, onboarded: false }),
     settingsChangedAt: settingsKept ? s.settingsChangedAt : 0,
     bookmarks: s.bookmarks.filter(keptFlag("b")),
     known: s.known.filter(keptFlag("k")),

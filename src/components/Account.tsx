@@ -42,6 +42,14 @@ function SessionBridge({ children }: { children: React.ReactNode }) {
 
 const SYNC_DEBOUNCE_MS = 3000;
 
+/*
+ * Sign-out guard. Bumped when the user signs out: a sync that started before that is
+ * ignored when it returns, and no new sync starts until the next sign-in (which reloads
+ * the page). Otherwise an in-flight sync could put the account's data back on a shared device.
+ */
+let syncEpoch = 0;
+let syncBlocked = false;
+
 async function postState(state: UserState): Promise<UserState | null> {
   const res = await fetch("/api/sync", {
     method: "POST",
@@ -63,11 +71,12 @@ function SyncManager() {
   const userId = account.status === "authenticated" ? account.user.id : null;
 
   const sync = useRef(async () => {
-    if (inFlight.current) return;
+    if (inFlight.current || syncBlocked) return;
     inFlight.current = true;
+    const epoch = syncEpoch;
     try {
       const merged = await postState(stateRef.current);
-      if (merged) {
+      if (merged && epoch === syncEpoch && !syncBlocked) {
         lastSynced.current = merged;
         mergeRemoteRef.current(merged);
       }
@@ -76,7 +85,7 @@ function SyncManager() {
     } finally {
       inFlight.current = false;
       // changes made while the request was in flight get their own sync
-      if (lastSynced.current && !sameState(stateRef.current, lastSynced.current)) {
+      if (!syncBlocked && lastSynced.current && !sameState(stateRef.current, lastSynced.current)) {
         setTimeout(() => sync.current(), SYNC_DEBOUNCE_MS);
       }
     }
@@ -123,8 +132,11 @@ export function signInWithGoogle() {
 
 /** Sign out and clear this device's copy (it's safe in the account). */
 export async function signOutAndClear(clearLocal: () => void) {
-  await signOut({ redirect: false });
+  syncBlocked = true;
+  syncEpoch++;
   clearLocal();
+  await signOut({ redirect: false });
+  clearLocal(); // again, in case anything landed while signing out
 }
 
 export function GoogleButton({ label = "Continue with Google", className = "" }: { label?: string; className?: string }) {

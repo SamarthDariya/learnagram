@@ -5,7 +5,7 @@ import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { mergeStates, sameState } from "../merge";
 import { DEFAULT_STATE, type UserState } from "../state";
-import { deleteUserState, loadUserState, saveUserState } from "./userState";
+import { deleteUserState, loadUserState, saveUserState, syncUserState } from "./userState";
 
 // Integration test: needs a migrated Postgres in DATABASE_URL (CI provides one). Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -79,12 +79,39 @@ run("user state persistence", () => {
     expect(loaded.days).toEqual({});
   });
 
+  it("two devices syncing at the same moment never lose a change", async () => {
+    const db = getDb();
+    for (let round = 0; round < 6; round++) {
+      const t = Date.now() + round * 1000; // newer than any earlier reset in this file
+      // server: bookmarked at t
+      await syncUserState(db, userId, { ...DEFAULT_STATE, bookmarks: ["rest"], flagChangedAt: { "b:rest": t } });
+      // phone A removes it (newer); phone B sends an older copy that still has it — at the same time
+      const phoneA: UserState = { ...DEFAULT_STATE, bookmarks: [], flagChangedAt: { "b:rest": t + 500 } };
+      const phoneB: UserState = { ...DEFAULT_STATE, bookmarks: ["rest"], flagChangedAt: { "b:rest": t } };
+      // pause each sync after it has read, so they overlap unless the row lock serializes them
+      const pause = { afterRead: () => new Promise<void>((r) => setTimeout(r, 50)) };
+      const [mergedA, mergedB] = await Promise.all([syncUserState(db, userId, phoneA, pause), syncUserState(db, userId, phoneB, pause)]);
+      const stored = await loadUserState(db, userId);
+      expect(stored.bookmarks).toEqual([]);
+      // whichever ran second saw the other's change
+      expect(mergedA.bookmarks.length === 0 || mergedB.bookmarks.length === 0).toBe(true);
+    }
+  });
+
   it("hard delete from the server behaves like a reset", async () => {
     const db = getDb();
-    await saveUserState(db, userId, mergeStates(await loadUserState(db, userId), sample));
+    const now = Date.now();
+    await syncUserState(db, userId, {
+      ...DEFAULT_STATE,
+      bookmarks: ["acid"],
+      flagChangedAt: { "b:acid": now },
+      progress: { acid: { firstSeen: now, lastSeen: now, timesSeen: 1, box: 1, updatedAt: now } },
+    });
+    expect(Object.keys((await loadUserState(db, userId)).progress)).toEqual(["acid"]); // something to delete
     await deleteUserState(db, userId);
     const loaded = await loadUserState(db, userId);
     expect(loaded.progress).toEqual({});
+    expect(loaded.bookmarks).toEqual([]);
     expect(loaded.resetAt).toBeGreaterThan(0);
   });
 });

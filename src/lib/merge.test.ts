@@ -69,9 +69,9 @@ describe("mergeStates", () => {
 
 describe("sanitizeState", () => {
   it("rejects non-objects", () => {
-    expect(sanitizeState(null)).toBeNull();
-    expect(sanitizeState("x")).toBeNull();
-    expect(sanitizeState([])).toBeNull();
+    expect(sanitizeState(null, Date.now())).toBeNull();
+    expect(sanitizeState("x", Date.now())).toBeNull();
+    expect(sanitizeState([], Date.now())).toBeNull();
   });
 
   it("drops invalid ids, dates, flags and values", () => {
@@ -83,7 +83,7 @@ describe("sanitizeState", () => {
       flagChangedAt: { "b:ok-id": 1, "x:ok-id": 1, "b:BAD": 1 },
       progress: { "ok-id": { firstSeen: 1, lastSeen: 2, timesSeen: 1, box: 99 }, "bad id": { firstSeen: 1, lastSeen: 1 }, other: { lastSeen: 1 } },
       days: { "2026-12-01": ["ok-id", "BAD"], yesterday: ["ok-id"] },
-    })!;
+    }, Date.now())!;
     expect(s.level).toBe(1);
     expect(s.dailyGoal).toBe(10);
     expect(s.interests).toEqual(["backend"]);
@@ -92,6 +92,45 @@ describe("sanitizeState", () => {
     expect(Object.keys(s.progress)).toEqual(["ok-id"]);
     expect(s.progress["ok-id"].box).toBe(10);
     expect(s.days).toEqual({ "2026-12-01": ["ok-id"] });
+  });
+});
+
+describe("device clock running ahead", () => {
+  const now = 1_800_000_000_000;
+  const year = 365 * 24 * 3600 * 1000;
+
+  it("caps future timestamps at server time", () => {
+    const s = sanitizeState(
+      {
+        resetAt: now + year,
+        settingsChangedAt: now + year,
+        flagChangedAt: { "b:acid": now + year },
+        progress: { acid: { firstSeen: now + year, lastSeen: now + year, updatedAt: now + year, timesSeen: 1, box: 1, due: now + 50 * year } },
+      },
+      now,
+    )!;
+    expect(s.resetAt).toBe(now);
+    expect(s.settingsChangedAt).toBe(now);
+    expect(s.flagChangedAt["b:acid"]).toBe(now);
+    expect(s.progress.acid).toMatchObject({ firstSeen: now, lastSeen: now, updatedAt: now });
+    expect(s.progress.acid.due).toBe(now + year);
+  });
+
+  it("keeps small clock differences as they are", () => {
+    const s = sanitizeState({ resetAt: now + 30 * 60 * 1000 }, now)!;
+    expect(s.resetAt).toBe(now + 30 * 60 * 1000);
+  });
+
+  it("a future reset from a skewed phone doesn't wipe changes made later on other devices", () => {
+    const skewedReset = sanitizeState({ resetAt: now + year }, now)!; // clamped to now
+    const laptop = base({
+      bookmarks: ["rest"],
+      flagChangedAt: { "b:rest": now + 60_000 },
+      progress: { rest: { firstSeen: now + 60_000, lastSeen: now + 60_000, timesSeen: 1, box: 1, updatedAt: now + 60_000 } },
+    });
+    const m = mergeStates(skewedReset, laptop);
+    expect(m.bookmarks).toEqual(["rest"]);
+    expect(Object.keys(m.progress)).toEqual(["rest"]);
   });
 });
 

@@ -1,0 +1,113 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { conceptById } from "@/content/concepts";
+import type { FeedMode } from "@/lib/feed";
+import { useStore } from "@/lib/store";
+import { ConceptDetail } from "./ConceptDetail";
+import { ExploreView } from "./ExploreView";
+import { Feed } from "./Feed";
+import { BookmarkIcon, ChartIcon, CompassIcon, HomeIcon } from "./icons";
+import { Onboarding } from "./Onboarding";
+import { ProgressView } from "./ProgressView";
+import { SavedView } from "./SavedView";
+import { Sheet } from "./Sheet";
+
+type Tab = "feed" | "explore" | "saved" | "progress";
+
+export function AppShell() {
+  const { state, hydrated } = useStore();
+  const [tab, setTab] = useState<Tab>("feed");
+  const [mode, setMode] = useState<FeedMode>({ kind: "discover" });
+  const [sheetId, setSheetId] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const toast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToastMsg(null), 2400);
+  }, []);
+
+  // Register the service worker so the site is installable and works offline.
+  useEffect(() => {
+    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
+
+  if (!hydrated) return <div className="h-dvh" />;
+  if (!state.onboarded) return <div className="h-dvh">{<Onboarding />}</div>;
+
+  const openFeed = (m: FeedMode) => {
+    setMode(m);
+    setTab("feed");
+  };
+  const sheetConcept = sheetId ? conceptById(sheetId) : undefined;
+
+  const views: Record<Tab, React.ReactNode> = {
+    feed: (
+      <Feed
+        mode={mode}
+        onBackToDiscover={() => setMode({ kind: "discover" })}
+        onExplore={() => setTab("explore")}
+        onOpenConcept={setSheetId}
+        toast={toast}
+      />
+    ),
+    explore: (
+      <ExploreView onTopic={(topic) => openFeed({ kind: "topic", topic })} onPath={(pathId) => openFeed({ kind: "path", pathId })} onOpenConcept={setSheetId} />
+    ),
+    saved: <SavedView onOpenConcept={setSheetId} />,
+    progress: <ProgressView />,
+  };
+
+  return (
+    <div className="flex h-dvh flex-col pt-[env(safe-area-inset-top)]">
+      <main className="relative min-h-0 flex-1">
+        {/* keep every view mounted so the feed keeps its scroll position across tabs */}
+        {(Object.keys(views) as Tab[]).map((t) => (
+          <div key={t} className={`absolute inset-0 ${t === tab ? "" : "invisible pointer-events-none"}`} aria-hidden={t !== tab}>
+            {views[t]}
+          </div>
+        ))}
+      </main>
+
+      <nav className="shrink-0 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+        <div className="mx-auto grid max-w-xl grid-cols-4">
+          <NavBtn active={tab === "feed"} label="Learn" onClick={() => (tab === "feed" ? setMode({ kind: "discover" }) : setTab("feed"))}>
+            <HomeIcon filled={tab === "feed"} />
+          </NavBtn>
+          <NavBtn active={tab === "explore"} label="Explore" onClick={() => setTab("explore")}>
+            <CompassIcon />
+          </NavBtn>
+          <NavBtn active={tab === "saved"} label="Saved" onClick={() => setTab("saved")}>
+            <BookmarkIcon filled={tab === "saved"} />
+          </NavBtn>
+          <NavBtn active={tab === "progress"} label="Progress" onClick={() => setTab("progress")}>
+            <ChartIcon />
+          </NavBtn>
+        </div>
+      </nav>
+
+      <Sheet open={!!sheetConcept} onClose={() => setSheetId(null)} title={sheetConcept?.title}>
+        {sheetConcept && <ConceptDetail concept={sheetConcept} onOpen={setSheetId} />}
+      </Sheet>
+
+      {toastMsg && (
+        <div className="anim-fade pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+76px)] z-50 flex justify-center px-4" role="status">
+          <div className="rounded-full border border-line bg-surface-2 px-4 py-2.5 text-sm shadow-lg">{toastMsg}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NavBtn({ active, label, onClick, children }: { active: boolean; label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button onClick={onClick} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "text-fg" : "text-muted"}`} aria-current={active ? "page" : undefined}>
+      {children}
+      {label}
+    </button>
+  );
+}

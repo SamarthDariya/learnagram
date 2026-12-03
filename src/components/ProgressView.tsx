@@ -1,0 +1,132 @@
+"use client";
+
+import { CONCEPTS } from "@/content/concepts";
+import { TOPICS } from "@/content/topics";
+import type { Difficulty } from "@/content/types";
+import { computeStreak, todayKey, useStore } from "@/lib/store";
+import { FlameIcon } from "./icons";
+import { LEVEL_LABEL, TOPIC_COLOR } from "./topicStyle";
+
+const GOAL_OPTIONS: (number | null)[] = [5, 10, 20, null];
+
+/** Lightweight progress, not an LMS dashboard (PRD §11). */
+export function ProgressView() {
+  const { state, updateSettings, reset } = useStore();
+  const streak = computeStreak(state.days);
+  const today = state.days[todayKey()]?.length ?? 0;
+  const learned = Object.keys(state.progress).length;
+  const answered = Object.values(state.progress).filter((p) => p.lastCorrect !== undefined);
+  const accuracy = answered.length ? Math.round((answered.filter((p) => p.lastCorrect).length / answered.length) * 100) : null;
+  const due = CONCEPTS.filter((c) => c.question && (state.progress[c.id]?.due ?? Infinity) <= Date.now()).length;
+
+  // last 7 days strip
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    return { label: d.toLocaleDateString(undefined, { weekday: "narrow" }), n: state.days[todayKey(d)]?.length ?? 0 };
+  });
+  const weekMax = Math.max(1, ...week.map((w) => w.n));
+
+  return (
+    <div className="no-scrollbar h-full overflow-y-auto px-4 pt-4 pb-6">
+      <div className="mx-auto flex max-w-xl flex-col gap-4">
+        <h1 className="text-2xl font-bold">Progress</h1>
+
+        <div className="grid grid-cols-3 gap-3">
+          <Stat value={<span className="flex items-center gap-1 text-orange-400"><FlameIcon className="h-5 w-5" />{streak}</span>} label="day streak" />
+          <Stat value={`${today}${state.dailyGoal ? `/${state.dailyGoal}` : ""}`} label="today" />
+          <Stat value={learned} label="learned" />
+        </div>
+
+        <div className="rounded-2xl border border-line bg-surface p-4">
+          <p className="mb-3 text-sm font-semibold">Last 7 days</p>
+          <div className="flex items-end gap-2">
+            {week.map((w, i) => (
+              <div key={i} className="flex flex-1 flex-col items-center gap-1">
+                <div className="flex h-[72px] w-full items-end">
+                  <div className="brand-gradient w-full rounded-md" style={{ height: `${Math.max(w.n ? 4 : 0, (w.n / weekMax) * 72)}px` }} title={`${w.n} concepts`} />
+                </div>
+                <span className="text-xs text-muted">{w.label}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-muted">
+            {accuracy !== null ? `Quick-check accuracy: ${accuracy}%. ` : ""}
+            {due > 0 ? `${due} concept${due === 1 ? "" : "s"} due for review in your feed.` : "No reviews due right now."}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-surface p-4">
+          <p className="mb-3 text-sm font-semibold">Topics</p>
+          <div className="grid gap-3">
+            {TOPICS.map((t) => {
+              const all = CONCEPTS.filter((c) => c.topic === t.id);
+              const done = all.filter((c) => state.progress[c.id]).length;
+              return (
+                <div key={t.id}>
+                  <div className="mb-1 flex justify-between text-sm">
+                    <span>
+                      {t.emoji} {t.name}
+                    </span>
+                    <span className="text-muted tabular-nums">
+                      {done}/{all.length}
+                    </span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-surface-2">
+                    <div className="h-full rounded-full" style={{ width: `${all.length ? (done / all.length) * 100 : 0}%`, background: TOPIC_COLOR[t.id] }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-surface p-4">
+          <p className="mb-3 text-sm font-semibold">Settings</p>
+          <p className="mb-2 text-xs text-muted">Level</p>
+          <div className="mb-4 flex gap-2">
+            {([1, 2, 3] as Difficulty[]).map((l) => (
+              <Chip key={l} on={state.level === l} onClick={() => updateSettings({ level: l })}>
+                {LEVEL_LABEL[l]}
+              </Chip>
+            ))}
+          </div>
+          <p className="mb-2 text-xs text-muted">Daily goal</p>
+          <div className="flex flex-wrap gap-2">
+            {GOAL_OPTIONS.map((g) => (
+              <Chip key={String(g)} on={state.dailyGoal === g} onClick={() => updateSettings({ dailyGoal: g })}>
+                {g ? `${g} concepts` : "No limit"}
+              </Chip>
+            ))}
+          </div>
+          <p className="mt-5 text-xs text-muted">Progress is stored on this device. Accounts and sync are coming later.</p>
+          <button
+            onClick={() => {
+              if (confirm("Reset all progress, bookmarks and settings on this device?")) reset();
+            }}
+            className="mt-3 text-sm text-bad underline-offset-2 hover:underline"
+          >
+            Reset progress
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ value, label }: { value: React.ReactNode; label: string }) {
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-3 text-center">
+      <div className="flex justify-center text-2xl font-bold tabular-nums">{value}</div>
+      <div className="text-xs text-muted">{label}</div>
+    </div>
+  );
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button onClick={onClick} className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-accent bg-accent/15" : "border-line"}`}>
+      {children}
+    </button>
+  );
+}

@@ -1,0 +1,76 @@
+"use client";
+
+import { conceptById } from "@/content/concepts";
+import { topicById } from "@/content/topics";
+import type { Concept } from "@/content/types";
+import { useStore } from "@/lib/store";
+import { BookmarkIcon } from "./icons";
+import { QuickCheck } from "./QuickCheck";
+import { TOPIC_COLOR } from "./topicStyle";
+
+/** Expanded view used by "Teach me more", Saved and Search. */
+export function ConceptDetail({ concept, onOpen }: { concept: Concept; onOpen: (id: string) => void }) {
+  const { state, toggleBookmark, recordAnswer } = useStore();
+  const bookmarked = state.bookmarks.includes(concept.id);
+  const color = TOPIC_COLOR[concept.topic];
+  const related = (concept.related ?? []).map(conceptById).filter((c): c is Concept => !!c);
+  const prereqs = (concept.prerequisites ?? []).map(conceptById).filter((c): c is Concept => !!c);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold" style={{ color }}>
+            {topicById(concept.topic)?.emoji} {topicById(concept.topic)?.name}
+          </p>
+          <h3 className="mt-1 text-xl font-bold">{concept.hook}</h3>
+        </div>
+        <button
+          onClick={() => toggleBookmark(concept.id)}
+          aria-pressed={bookmarked}
+          aria-label={bookmarked ? "Remove bookmark" : "Bookmark"}
+          className={`shrink-0 rounded-full border border-line p-2.5 ${bookmarked ? "text-accent-2" : "text-muted"}`}
+        >
+          <BookmarkIcon className="h-5 w-5" filled={bookmarked} />
+        </button>
+      </div>
+
+      <p className="text-[15px] leading-relaxed text-fg/90">{concept.explanation}</p>
+
+      {concept.deeper && (
+        <div className="rounded-2xl bg-surface-2 p-4">
+          <p className="mb-1 text-xs font-semibold tracking-wider text-muted uppercase">Going deeper</p>
+          <p className="text-[15px] leading-relaxed">{concept.deeper}</p>
+        </div>
+      )}
+
+      <pre className="no-scrollbar overflow-x-auto rounded-2xl border border-line bg-black/40 p-4 font-mono text-[12px] leading-relaxed">
+        {concept.example.content}
+      </pre>
+
+      <div className="rounded-2xl border-l-4 bg-surface-2 p-4 text-sm font-medium" style={{ borderColor: color }}>
+        💡 {concept.takeaway}
+      </div>
+
+      {concept.question && <QuickCheck key={concept.id} q={concept.question} onAnswer={(ok) => recordAnswer(concept.id, ok)} />}
+
+      {prereqs.length > 0 && <ConceptLinks label="Learn first" items={prereqs} onOpen={onOpen} />}
+      {related.length > 0 && <ConceptLinks label="Learn next" items={related} onOpen={onOpen} />}
+    </div>
+  );
+}
+
+function ConceptLinks({ label, items, onOpen }: { label: string; items: Concept[]; onOpen: (id: string) => void }) {
+  return (
+    <div>
+      <p className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">{label}</p>
+      <div className="flex flex-wrap gap-2">
+        {items.map((c) => (
+          <button key={c.id} onClick={() => onOpen(c.id)} className="rounded-full border border-line px-3 py-1.5 text-sm hover:border-accent">
+            {c.title} →
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

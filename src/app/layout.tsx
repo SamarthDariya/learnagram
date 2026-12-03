@@ -1,10 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { isAuthConfigured } from "@/auth";
+import { AccountProvider } from "@/components/Account";
 import { StoreProvider } from "@/lib/store";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+
+// Rendered per request so runtime env vars (auth/database) are read on any host,
+// not baked in at build time. See CLAUDE.md → Portability rules.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "LearnAgram",
@@ -25,7 +31,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-        <StoreProvider>{children}</StoreProvider>
+        <StoreProvider>
+          <AccountProvider enabled={isAuthConfigured()}>{children}</AccountProvider>
+        </StoreProvider>
       </body>
     </html>
   );

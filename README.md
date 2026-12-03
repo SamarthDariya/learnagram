@@ -2,7 +2,7 @@
 
 Learn software engineering one swipe at a time. A phone-first website (installable to the home screen) where each swipe shows one short concept card.
 
-This is the V1 experiment from the PRD (`PRD — Swipe-Based Micro-Learning Platform.md`). It has no backend and no accounts. Progress is saved in the browser.
+Built from the PRD (`PRD — Swipe-Based Micro-Learning Platform.md`). Progress is always saved on the device. Signing in with Google is optional and syncs progress across devices.
 
 ## Run it
 
@@ -11,13 +11,37 @@ npm install
 npm run dev            # http://localhost:3000
 ```
 
+Without a database the app runs exactly like phase 1: everything stays on the device, and the sign-in button is hidden.
+
+**With a database and Google sign-in:**
+
+```bash
+docker run -d --name learnagram-db -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=learnagram -p 5432:5432 postgres:16-alpine
+cp .env.example .env.local      # then fill in AUTH_SECRET and the Google keys
+npm run db:migrate
+npm run dev
+```
+
 Open it on your phone over your Wi-Fi:
 
 ```bash
 npm run dev -- -H 0.0.0.0   # then open http://<your-computer-ip>:3000 on the phone
 ```
 
-Installing to the home screen and offline support need HTTPS, so they only work once the site is deployed (e.g. Vercel). `npm run build && npm start` runs the production build locally.
+### Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Unit tests, plus database tests when `DATABASE_URL` is set |
+| `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
+| `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+| `npm run db:studio` | Browse the database |
+| `npm run metrics` | Activation, learning sessions, quiz accuracy and retention from the events table |
+| `docker build -t learnagram .` | The production container (what runs on AWS later) |
+
+## Architecture rules
+
+See [`CLAUDE.md`](CLAUDE.md) for the project rules, including how we keep the app ready to move from Vercel to AWS. Read it before adding infrastructure or dependencies.
 
 ## Deploys
 
@@ -26,7 +50,9 @@ GitHub Actions (`.github/workflows/ci-deploy.yml`) runs lint, typecheck and buil
 - a push to `main` deploys to production on Vercel
 - a pull request gets a preview deployment, and its URL is posted as a comment
 
-Vercel's own Git auto-deploys are turned off in `vercel.json`, so each change deploys once, through Actions. The workflow needs three repository secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`.
+Vercel's own Git auto-deploys are turned off in `vercel.json`, so each change deploys once, through Actions. The workflow needs these repository secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, and `DATABASE_URL` (used to run migrations before each production deploy).
+
+CI also runs the tests against a temporary Postgres, fails if the schema changed without a migration, and builds the Docker image.
 
 ## What's in V1
 
@@ -46,8 +72,12 @@ Concepts live in `src/content/concepts.ts`, and topics and learning paths in `sr
 | Path | What it does |
 | --- | --- |
 | `src/lib/store.tsx` | User state in localStorage, plus streak and review intervals |
+| `src/lib/merge.ts` | Merges device and server copies (timestamped, so removals and resets sync) |
+| `src/lib/track.ts` | Batched usage events, resent if the page closes before sending |
 | `src/lib/feed.ts` | Builds each feed (ranking, reviews, paths) |
-| `src/components/Feed.tsx` | Scrolling feed, header, end-of-feed card |
-| `src/components/ConceptCard.tsx` | One card in the feed |
-| `src/components/AppShell.tsx` | Tabs, sheet, toast, service worker registration |
-| `src/app/manifest.ts`, `public/sw.js`, `src/app/pwa-icon/` | Home-screen install (PWA) |
+| `src/components/Account.tsx` | Google sign-in, background sync |
+| `src/components/Feed.tsx`, `ConceptCard.tsx` | The scrolling feed |
+| `src/auth.ts`, `src/app/api/*` | Auth.js, `/api/sync`, `/api/events` |
+| `src/db/schema.ts`, `drizzle/` | Postgres tables and migrations |
+| `scripts/` | Migration runner and metrics report |
+| `Dockerfile` | Standalone production image |

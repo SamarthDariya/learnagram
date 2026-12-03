@@ -20,8 +20,20 @@ env:
 
 jobs:
   ci:
-    name: Lint, typecheck, build
+    name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: learnagram
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:ci@localhost:5432/learnagram
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,12 +42,39 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
+      - name: Apply migrations to the CI database
+        run: npm run db:migrate
+      - name: Check migrations match the schema
+        run: |
+          npx drizzle-kit generate --name ci-check
+          if [ -n "$(git status --porcelain drizzle)" ]; then
+            echo "::error::src/db/schema.ts changed without a migration. Run 'npm run db:generate' and commit the result."
+            git status --porcelain drizzle
+            exit 1
+          fi
+      - run: npm test
       - run: npm run build
 
+  docker:
+    # Proves the app still runs as a plain container (AWS readiness, CLAUDE.md rule 5).
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: learnagram:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   deploy:
+    # The only Vercel-specific job. Replace it when moving to AWS.
     name: Deploy to Vercel
-    needs: ci
+    needs: [ci, docker]
     runs-on: ubuntu-latest
     # PRs from forks don't get secrets, so only deploy from this repo.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -61,6 +100,20 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      - run: npm ci
+        if: steps.check.outputs.ok == 'true'
+      # Production only: preview deployments share the production database, so a pull
+      # request never changes the schema. Migrations must be backwards compatible.
+      - name: Apply database migrations (production)
+        if: steps.check.outputs.ok == 'true' && github.ref == 'refs/heads/main'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::warning::DATABASE_URL secret is not set, skipping migrations."
+          else
+            npm run db:migrate
+          fi
       - run: npm install --global vercel@latest
         if: steps.check.outputs.ok == 'true'
       - name: Pull Vercel settings

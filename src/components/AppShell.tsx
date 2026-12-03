@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { conceptById } from "@/content/concepts";
 import type { FeedMode } from "@/lib/feed";
 import { useStore } from "@/lib/store";
+import { track } from "@/lib/track";
 import { ConceptDetail } from "./ConceptDetail";
 import { ExploreView } from "./ExploreView";
 import { Feed } from "./Feed";
@@ -40,6 +41,7 @@ export function AppShell() {
   if (!state.onboarded) return <div className="h-dvh">{<Onboarding />}</div>;
 
   const openFeed = (m: FeedMode) => {
+    track("feed_mode", { props: { ...m } });
     setMode(m);
     setTab("feed");
   };

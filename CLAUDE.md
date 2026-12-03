@@ -12,7 +12,7 @@ Read this file before changing architecture, adding dependencies or adding infra
   - `src/auth.ts` is Auth.js (Google, JWT sessions, users stored in Postgres).
   - `src/lib/merge.ts` merges two copies of a user's state (device and server). It is pure and covered by `merge.test.ts`.
   - `/api/sync` handles sync, `/api/events` receives tracking events (`src/lib/track.ts`), and `npm run metrics` prints the PRD success metrics.
-- **Later:** concepts in the database plus an admin screen, then video cards.
+- **Next and later:** see [`TODO.md`](TODO.md). Keep it updated when work is planned or shipped.
 - **Long term:** move hosting from Vercel to **AWS**. Every decision must keep that move cheap.
 
 ## Portability rules (stay ready to move to AWS)

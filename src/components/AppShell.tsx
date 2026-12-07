@@ -30,6 +30,17 @@ export function AppShell() {
     toastTimer.current = setTimeout(() => setToastMsg(null), 2400);
   }, []);
 
+  // Shared link (/?c=<concept id>): open that concept, then tidy the address bar.
+  useEffect(() => {
+    if (!hydrated) return;
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("c");
+    if (!id) return;
+    if (conceptById(id)) setSheetId(id);
+    url.searchParams.delete("c");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [hydrated]);
+
   // Register the service worker so the site is installable and works offline.
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {

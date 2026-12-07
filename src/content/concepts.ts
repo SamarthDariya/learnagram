@@ -11,6 +11,15 @@ export const CONCEPTS: Concept[] = [
     title: "HTTP request/response",
     topic: "backend",
     difficulty: 1,
+    visual: {
+      scene: "http-request",
+      steps: [
+        "Your app (the client) builds a request: method, path, headers and an optional body.",
+        "The request travels over the network to the server.",
+        "The server handles it and replies: a status code, headers and a body.",
+        "The next request starts from zero. HTTP is stateless, so the token goes with every call.",
+      ],
+    },
     hook: "What actually happens when your app calls an API?",
     explanation:
       "HTTP is a request/response protocol. The client sends a request made of a method (GET, POST…), a path, headers and an optional body. The server replies with a status code, headers and an optional body. HTTP itself is stateless: each request carries everything the server needs, which is why things like auth tokens and cookies travel in headers on every call.",
@@ -176,6 +185,15 @@ Stripe-Signature: t=...,v1=...
     title: "Database indexes",
     topic: "databases",
     difficulty: 1,
+    visual: {
+      scene: "db-index",
+      steps: [
+        "Find the user with email ada@… among a million rows.",
+        "Without an index, the database checks every row, one by one.",
+        "With an index it walks a sorted tree: a few hops instead of a million rows.",
+        "The cost: every insert and update must also update the index.",
+      ],
+    },
     hook: "Why can a simple query get slower as your table grows?",
     explanation:
       "Without an index, finding rows means scanning the whole table — fine at 1,000 rows, painful at 10 million. An index (usually a B-tree) keeps a sorted copy of one or more columns with pointers to rows, turning a full scan into a quick lookup. The trade-off: every insert and update must also update the index, and indexes take storage.",
@@ -342,6 +360,15 @@ Horizontal: [LB] → [app] [app] [app] [app]
     title: "Load balancing",
     topic: "system-design",
     difficulty: 1,
+    visual: {
+      scene: "load-balancer",
+      steps: [
+        "Users talk to one address: the load balancer. Several servers sit behind it.",
+        "Each request is forwarded to one of the servers.",
+        "The next requests go to other servers, so the work is spread out.",
+        "A server fails its health check? It's skipped until it recovers.",
+      ],
+    },
     hook: "How do millions of requests get split across hundreds of servers?",
     explanation:
       "A load balancer sits in front of your servers and distributes incoming requests. Common strategies are round robin, least connections, and hashing (so the same user hits the same server). It also runs health checks and stops sending traffic to unhealthy instances, which is how deploys and crashes happen without downtime.",
@@ -365,6 +392,16 @@ client ─▶ LB ─▶ app-2  ✓
     title: "Caching",
     topic: "system-design",
     difficulty: 1,
+    visual: {
+      scene: "cache-aside",
+      steps: [
+        "Your app needs user 42. It asks the fast cache first.",
+        "Cache miss: it isn't there yet.",
+        "So the app reads it from the slower database.",
+        "Then it stores a copy in the cache, with an expiry time (TTL).",
+        "Next time it's a cache hit, served from memory, about 50× faster.",
+      ],
+    },
     hook: "Why ask the database the same question 10,000 times a second?",
     explanation:
       "A cache stores the results of expensive work in fast storage, usually memory (e.g. Redis), so repeated requests skip the slow path. The most common pattern is cache-aside: check the cache, on a miss read from the database and store the result with a TTL. Caching works best for data that is read far more often than it changes.",
@@ -411,6 +448,15 @@ client ─▶ LB ─▶ app-2  ✓
     title: "Message queues",
     topic: "system-design",
     difficulty: 2,
+    visual: {
+      scene: "message-queue",
+      steps: [
+        "Checkout drops jobs into a queue and answers the user right away.",
+        "Workers take jobs from the queue when they're ready, at their own pace.",
+        "A worker crashes? The job stays in the queue and is retried later.",
+        "A traffic spike? The queue absorbs it, and nothing is lost.",
+      ],
+    },
     hook: "Why make the user wait for a welcome email to send?",
     explanation:
       "A message queue (SQS, RabbitMQ, Kafka) lets one service hand off work to another asynchronously. The producer enqueues a message and returns immediately; workers consume it later. This absorbs traffic spikes, isolates failures (a slow email provider doesn't slow signups), and lets you scale workers independently. Most queues deliver at least once, so consumers must handle duplicates.",
@@ -434,6 +480,15 @@ client ─▶ LB ─▶ app-2  ✓
     title: "Rate limiting",
     topic: "system-design",
     difficulty: 2,
+    visual: {
+      scene: "rate-limiter",
+      steps: [
+        "Each request spends a token from the bucket.",
+        "Out of tokens? The next request gets 429 Too Many Requests.",
+        "Tokens refill at a steady rate, for example one per second.",
+        "Requests flow again. Bursts are capped, steady traffic is fine.",
+      ],
+    },
     hook: "One client sends 50,000 requests a minute. How do you protect everyone else?",
     explanation:
       "Rate limiting caps how many requests a client (by API key, user or IP) can make in a time window. The token bucket is the classic algorithm: each client has a bucket that refills at a steady rate, each request takes a token, and an empty bucket means rejection with 429. It allows short bursts but enforces an average rate. In distributed systems the counters usually live in Redis.",

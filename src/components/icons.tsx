@@ -68,3 +68,8 @@ export const FlameIcon = ({ className }: P) => (
     <path d="M12 2s5 4.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.7 2-4.8 0 1.6.8 2.8 2 2.8 0-3 1-5.5 1-8z" />
   </svg>
 );
+export const ShareIcon = ({ className }: P) => (
+  <svg {...base(className)}>
+    <path d="M22 3 11 14M22 3l-7 19-4-8-8-4z" />
+  </svg>
+);

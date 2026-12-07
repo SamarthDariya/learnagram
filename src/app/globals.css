@@ -98,6 +98,48 @@ body {
     transform: scale(1);
   }
 }
+@keyframes reel-fill {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+@keyframes burst {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+@keyframes nudge-x {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+}
+.anim-nudge-x {
+  display: inline-block;
+  animation: nudge-x 1.4s ease-in-out infinite;
+}
+.anim-burst {
+  animation: burst 0.8s ease-out forwards;
+}
 .anim-rise {
   animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -115,7 +157,13 @@ body {
   .anim-rise,
   .anim-fade,
   .anim-nudge,
-  .anim-pop {
+  .anim-pop,
+  .anim-burst,
+  .anim-nudge-x {
     animation: none;
+  }
+  /* reel progress: the current step shows as filled instead of filling up */
+  .reel-bar {
+    animation: none !important;
   }
 }

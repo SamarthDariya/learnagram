@@ -5,7 +5,7 @@ import { buildFeed, feedTitle, type FeedItem, type FeedMode } from "@/lib/feed";
 import { computeStreak, todayKey, useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { GoogleButton, SignInTerms, useAccount } from "./Account";
-import { ConceptCard } from "./ConceptCard";
+import { Post } from "./Post";
 import { ArrowLeftIcon, FlameIcon } from "./icons";
 
 export function Feed({
@@ -126,11 +126,12 @@ export function Feed({
       >
         {items?.map((it, i, all) => (
           <div key={`${it.concept.id}-${i}`} className="h-full">
-            <ConceptCard
+            <Post
               concept={it.concept}
               review={it.review}
               step={isPath ? { index: i, total: all.length } : undefined}
-              showSwipeHint={i === 0 && !scrolled}
+              firstPost={i === 0 && !scrolled}
+              toast={toast}
               onMore={() => {
                 track("teach_more", { conceptId: it.concept.id });
                 onOpenConcept(it.concept.id);

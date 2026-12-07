@@ -58,8 +58,8 @@ CI also runs the tests against a temporary Postgres, fails if the schema changed
 
 ## What's in V1
 
-- **Feed**: full-screen cards with scroll-snap (swipe on phones, arrow keys or `j`/`k` on desktop). A card counts as learned after about 2.5s on screen.
-- **Card**: question or statement, explanation, example, takeaway, and an optional quick-check question.
+- **Feed**: one full-screen post per concept (swipe up/down on phones, arrow keys or `j`/`k` on desktop; left/right for slides). A concept counts as learned after about 2.5s on any slide past the cover, not on the cover alone.
+- **Post**: Instagram-style slides: cover (the hook), an animated diagram, explanation, example, takeaway and an optional quick check. Double-tap to save.
 - **Actions**: bookmark, "I know this" (hides the card and brings it back as a review in about 30 days), and "Teach me more" (deeper explanation plus related concepts).
 - **Modes**: For you (picked by your level and interests), Topic, and Learning Path (resumes at your first unseen concept).
 - **Spaced repetition**: concepts with a quick check come back as review cards after 1, 3, 7, 14 and 30 days. A wrong answer resets the cycle.
@@ -78,7 +78,8 @@ Concepts live in `src/content/concepts.ts`, and topics and learning paths in `sr
 | `src/lib/track.ts` | Batched usage events, resent if the page closes before sending |
 | `src/lib/feed.ts` | Builds each feed (ranking, reviews, paths) |
 | `src/components/Account.tsx` | Google sign-in, background sync |
-| `src/components/Feed.tsx`, `ConceptCard.tsx` | The scrolling feed |
+| `src/components/Feed.tsx`, `Post.tsx` | The feed: one post per concept, swipe sideways through its slides |
+| `src/visuals/`, `src/components/Reel.tsx` | Diagrams drawn in code and the player that animates them step by step |
 | `src/auth.ts`, `src/app/api/*` | Auth.js, `/api/sync`, `/api/events`, `/api/account` |
 | `src/lib/server/rateLimit.ts` | Rate limits for the API, stored in Postgres |
 | `src/app/privacy`, `src/app/terms` | Privacy policy and terms |

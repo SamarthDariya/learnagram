@@ -24,6 +24,37 @@ export interface QuickCheck {
   why: string;
 }
 
+/** Diagrams drawn in code (src/visuals/scenes.tsx). Adding an id here requires adding its scene. */
+export type SceneId = "http-request" | "load-balancer" | "cache-aside" | "db-index" | "message-queue" | "rate-limiter";
+
+/**
+ * A visual made in code: an SVG scene that plays step by step like a short reel.
+ * One caption per step; a single step is a still diagram.
+ */
+export interface Visual {
+  scene: SceneId;
+  steps: string[];
+}
+
+/** Who made the post. Everything is by LearnAgram today; creators come later. */
+export interface Author {
+  name: string;
+  handle: string;
+}
+
+/**
+ * Image or video slides from files (future: creator uploads, stored on S3 behind a CDN).
+ * Not used by any concept yet; the feed already knows how to show them.
+ */
+export interface MediaItem {
+  kind: "image" | "video";
+  src: string;
+  /** required: describes the image/video for screen readers */
+  alt: string;
+  /** video only: still frame shown before it plays */
+  poster?: string;
+}
+
 export interface Concept {
   id: string;
   title: string;
@@ -41,6 +72,12 @@ export interface Concept {
   deeper?: string;
   prerequisites?: string[];
   related?: string[];
+  /** PRD card field 5: diagram / animation, drawn in code */
+  visual?: Visual;
+  /** extra image/video slides (creator content, later) */
+  media?: MediaItem[];
+  /** defaults to LearnAgram */
+  author?: Author;
 }
 
 export interface LearningPath {

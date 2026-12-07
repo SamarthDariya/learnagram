@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { topicById } from "@/content/topics";
 import type { Author, Concept, MediaItem } from "@/content/types";
+import { DOUBLE_TAP_MS } from "@/lib/gestures";
 import { buildSlides, type Slide } from "@/lib/slides";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
@@ -13,7 +14,7 @@ import { LEVEL_LABEL, TOPIC_COLOR } from "./topicStyle";
 
 /** ms on a slide past the cover before the concept counts as "learned" */
 const SEEN_AFTER_MS = 2500;
-const DOUBLE_TAP_MS = 300;
+const SCROLL_SETTLE_MS = 90;
 const LEARNAGRAM: Author = { name: "LearnAgram", handle: "learnagram" };
 
 /**
@@ -79,6 +80,17 @@ export function Post({
     if (slide > 0) track("slide_view", { conceptId: concept.id, props: { index: slide, kind: slides[slide].kind, of: slides.length } });
   }, [onScreen, slide, slides, concept.id]);
 
+  // Read the current slide once a swipe settles, not on every scroll event during it.
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const onStripScroll = () => {
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      const el = strip.current;
+      if (el) setSlide(Math.round(el.scrollLeft / el.clientWidth));
+    }, SCROLL_SETTLE_MS);
+  };
+  useEffect(() => () => clearTimeout(settle.current), []);
+
   const goTo = (i: number) => {
     const el = strip.current;
     if (el) el.scrollTo({ left: Math.max(0, Math.min(slides.length - 1, i)) * el.clientWidth, behavior: "smooth" });
@@ -103,6 +115,8 @@ export function Post({
 
   // Double-tap the slides to save (like Instagram's double-tap to like). Only adds, never removes.
   const onTap = (e: React.PointerEvent) => {
+    // Buttons, links and code keep their own taps. The diagram is fine: it waits to see if
+    // a second tap follows before pausing (see Reel).
     if ((e.target as HTMLElement).closest("button, a, input, pre")) return;
     const now = Date.now();
     if (now - lastTap.current < DOUBLE_TAP_MS) {
@@ -113,7 +127,7 @@ export function Post({
   };
 
   const share = async () => {
-    const url = window.location.origin;
+    const url = `${window.location.origin}/?c=${encodeURIComponent(concept.id)}`;
     const text = `${concept.hook} · ${concept.title} on LearnAgram`;
     track("share", { conceptId: concept.id });
     try {
@@ -160,10 +174,7 @@ export function Post({
       >
         <div
           ref={strip}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            setSlide(Math.round(el.scrollLeft / el.clientWidth));
-          }}
+          onScroll={onStripScroll}
           className="no-scrollbar flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
         >
           {slides.map((s, i) => (

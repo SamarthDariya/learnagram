@@ -162,4 +162,8 @@ body {
   .anim-nudge-x {
     animation: none;
   }
+  /* reel progress: the current step shows as filled instead of filling up */
+  .reel-bar {
+    animation: none !important;
+  }
 }

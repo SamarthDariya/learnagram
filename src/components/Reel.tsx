@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Visual } from "@/content/types";
+import { DOUBLE_TAP_MS } from "@/lib/gestures";
 import { SCENES } from "@/visuals/scenes";
+
 
 /** How long each step of a reel stays on screen. */
 const STEP_MS = 3200;
@@ -44,13 +46,27 @@ export function Reel({ visual, color, active }: { visual: Visual; color: string;
   }, [active, paused, step, last, run]);
 
   const done = step >= last;
-  const onTap = () => {
+  const toggle = () => {
     if (done) {
       setStep(0);
       setPaused(false);
       setRun((r) => r + 1);
     } else setPaused((p) => !p);
   };
+  // A single tap pauses; a double tap is "save" (handled by the post), so wait to tell them apart.
+  const tapTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const onTap = () => {
+    if (tapTimer.current) {
+      clearTimeout(tapTimer.current);
+      tapTimer.current = undefined;
+      return;
+    }
+    tapTimer.current = setTimeout(() => {
+      tapTimer.current = undefined;
+      toggle();
+    }, DOUBLE_TAP_MS);
+  };
+  useEffect(() => () => clearTimeout(tapTimer.current), []);
 
   return (
     <div className="flex h-full flex-col">
@@ -58,7 +74,7 @@ export function Reel({ visual, color, active }: { visual: Visual; color: string;
         {visual.steps.map((_, i) => (
           <div key={`${i}-${run}`} className="h-1 flex-1 overflow-hidden rounded-full bg-white/15">
             <div
-              className="h-full rounded-full"
+              className="reel-bar h-full rounded-full"
               style={{
                 background: color,
                 width: i < step || (i === step && done) ? "100%" : i === step ? undefined : "0%",
@@ -70,14 +86,26 @@ export function Reel({ visual, color, active }: { visual: Visual; color: string;
         ))}
       </div>
 
-      <button onClick={onTap} className="relative min-h-0 flex-1" aria-label={done ? "Replay" : paused ? "Play" : "Pause"}>
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onTap}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggle();
+          }
+        }}
+        className="relative min-h-0 flex-1 cursor-pointer"
+        aria-label={done ? "Replay" : paused ? "Play" : "Pause"}
+      >
         {active && <Scene step={step} color={color} />}
         {(paused || done) && (
           <span className="anim-fade absolute right-1 bottom-1 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white">
             {done ? "↻ Replay" : "▶ Play"}
           </span>
         )}
-      </button>
+      </div>
 
       <p key={step} className="anim-fade min-h-[3.2em] px-1 pt-2 text-center text-[15px] leading-snug font-medium text-balance" aria-live="polite">
         {visual.steps[step]}

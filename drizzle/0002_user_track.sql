@@ -1,0 +1,1 @@
+ALTER TABLE "user_settings" ADD COLUMN "track" text DEFAULT 'se' NOT NULL;

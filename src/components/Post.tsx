@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { topicById } from "@/content/topics";
+import { levelLabel, topicById } from "@/content/topics";
 import type { Author, Concept, MediaItem } from "@/content/types";
 import { DOUBLE_TAP_MS } from "@/lib/gestures";
 import { buildSlides, type Slide } from "@/lib/slides";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
-import { BookmarkIcon, CheckIcon, PlusIcon, ShareIcon } from "./icons";
+import { BookmarkIcon, CheckIcon, MoreIcon, PlusIcon, ShareIcon } from "./icons";
 import { QuickCheck } from "./QuickCheck";
 import { Reel } from "./Reel";
-import { LEVEL_LABEL, TOPIC_COLOR } from "./topicStyle";
+import { ReportSheet } from "./ReportSheet";
+import { TOPIC_COLOR } from "./topicStyle";
 
 /** ms on a slide past the cover before the concept counts as "learned" */
 const SEEN_AFTER_MS = 2500;
@@ -46,6 +47,7 @@ export function Post({
   const [slide, setSlide] = useState(0);
   const [burst, setBurst] = useState(0);
   const [popKey, setPopKey] = useState(0);
+  const [reporting, setReporting] = useState(false);
   const lastTap = useRef(0);
   const seenSlides = useRef(new Set<number>());
 
@@ -155,7 +157,7 @@ export function Post({
         <div className="min-w-0 flex-1 leading-tight">
           <p className="truncate text-sm font-semibold">{author.handle}</p>
           <p className="truncate text-xs text-muted">
-            {topic?.name} · {LEVEL_LABEL[concept.difficulty]}
+            {topic?.name} · {levelLabel(concept.topic, concept.difficulty)}
           </p>
         </div>
         {review && <span className="rounded-full bg-accent/20 px-2.5 py-1 text-xs font-medium text-accent">↻ Review</span>}
@@ -164,7 +166,17 @@ export function Post({
             {step.index + 1}/{step.total}
           </span>
         )}
+        <button onClick={() => setReporting(true)} aria-label="More options" title="Report a mistake" className="-mr-2 rounded-full p-2 text-muted hover:bg-surface-2">
+          <MoreIcon className="h-5 w-5" />
+        </button>
       </div>
+      <ReportSheet
+        open={reporting}
+        onClose={() => setReporting(false)}
+        conceptId={concept.id}
+        slide={slides[slide]?.kind ?? "cover"}
+        onSent={() => toast("Thanks! We'll check it.")}
+      />
 
       {/* slides */}
       <div

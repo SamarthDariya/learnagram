@@ -21,6 +21,7 @@ const TYPES = new Set([
   "daily_goal_reached",
   "slide_view",
   "share",
+  "report",
 ]);
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 const CONCEPT = /^[a-z0-9][a-z0-9-]{0,63}$/;

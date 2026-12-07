@@ -23,6 +23,7 @@ run("user state persistence", () => {
   const sample: UserState = {
     ...DEFAULT_STATE,
     onboarded: true,
+    track: "jee",
     level: 2,
     dailyGoal: null,
     interests: ["backend", "databases"],
@@ -43,6 +44,7 @@ run("user state persistence", () => {
     const loaded = await loadUserState(db, userId);
     expect(sameState(loaded, sample)).toBe(true);
     expect(loaded.bookmarks).toEqual(["acid", "caching"]); // newest bookmark first
+    expect(loaded.track).toBe("jee");
   });
 
   it("merging a second device keeps both devices' progress", async () => {

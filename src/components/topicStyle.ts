@@ -8,6 +8,8 @@ export const TOPIC_COLOR: Record<TopicId, string> = {
   "system-design": "#f472b6",
   infrastructure: "#fbbf24",
   practices: "#fb923c",
+  electrostatics: "#facc15",
+  "current-electricity": "#4ade80",
+  magnetism: "#f87171",
+  optics: "#22d3ee",
 };
-
-export const LEVEL_LABEL = { 1: "Beginner", 2: "Intermediate", 3: "Advanced" } as const;

@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "LearnAgram",
-  description: "Learn software engineering one swipe at a time.",
+  description: "Learn software engineering and JEE Physics one swipe at a time.",
   applicationName: "LearnAgram",
   appleWebApp: { capable: true, title: "LearnAgram", statusBarStyle: "black-translucent" },
   icons: { icon: "/icon.svg", apple: "/pwa-icon/180" },

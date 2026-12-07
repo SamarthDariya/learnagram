@@ -1,21 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { TOPICS } from "@/content/topics";
-import type { Difficulty, TopicId } from "@/content/types";
+import { topicsIn, trackById, TRACKS } from "@/content/topics";
+import type { Difficulty, TopicId, TrackId } from "@/content/types";
 import { useStore } from "@/lib/store";
 
-const SUBJECTS = [
-  { id: "se", label: "Software Engineering", emoji: "💻", active: true },
-  { id: "math", label: "Mathematics", emoji: "📐", active: false },
-  { id: "finance", label: "Finance", emoji: "📈", active: false },
-  { id: "science", label: "Science", emoji: "🔬", active: false },
-];
-
-const LEVELS: { value: Difficulty; label: string; desc: string }[] = [
-  { value: 1, label: "Beginner", desc: "Student or early in my career" },
-  { value: 2, label: "Intermediate", desc: "I ship production code" },
-  { value: 3, label: "Advanced", desc: "I design systems" },
+const SOON = [
+  { label: "JEE Maths", emoji: "📐" },
+  { label: "JEE Chemistry", emoji: "🧪" },
 ];
 
 const GOALS: { value: number | null; label: string; desc: string }[] = [
@@ -29,8 +21,10 @@ const GOALS: { value: number | null; label: string; desc: string }[] = [
 export function Onboarding() {
   const { completeOnboarding } = useStore();
   const [step, setStep] = useState(0);
+  const [track, setTrack] = useState<TrackId>("se");
   const [interests, setInterests] = useState<TopicId[]>([]);
   const [level, setLevel] = useState<Difficulty>(1);
+  const levels = trackById(track).levels;
 
   const option = (selected: boolean) =>
     `w-full rounded-2xl border px-4 py-4 text-left transition ${selected ? "border-accent bg-accent/15" : "border-line bg-surface hover:border-accent/60"}`;
@@ -51,11 +45,28 @@ export function Onboarding() {
           <h1 className="text-3xl font-bold tracking-tight">What do you want to learn?</h1>
           <p className="mt-2 text-muted">One swipe = one useful thing learned.</p>
           <div className="mt-6 grid gap-3">
-            {SUBJECTS.map((s) => (
-              <button key={s.id} disabled={!s.active} className={`${option(s.active)} disabled:opacity-40`} onClick={() => setStep(1)}>
+            {TRACKS.map((t) => (
+              <button
+                key={t.id}
+                className={option(false)}
+                onClick={() => {
+                  setTrack(t.id);
+                  setInterests([]);
+                  setStep(1);
+                }}
+              >
+                <div>
+                  <span className="mr-2">{t.emoji}</span>
+                  <span className="font-semibold">{t.name}</span>
+                </div>
+                <div className="mt-0.5 text-sm text-muted">{t.blurb}</div>
+              </button>
+            ))}
+            {SOON.map((s) => (
+              <button key={s.label} disabled className={`${option(false)} disabled:opacity-40`}>
                 <span className="mr-2">{s.emoji}</span>
                 <span className="font-semibold">{s.label}</span>
-                {!s.active && <span className="float-right text-xs text-muted">Soon</span>}
+                <span className="float-right text-xs text-muted">Soon</span>
               </button>
             ))}
           </div>
@@ -66,16 +77,16 @@ export function Onboarding() {
         <div className="anim-fade flex flex-1 flex-col">
           <h1 className="text-3xl font-bold tracking-tight">What&apos;s your level?</h1>
           <div className="mt-6 grid gap-3">
-            {LEVELS.map((l) => (
-              <button key={l.value} className={option(level === l.value)} onClick={() => setLevel(l.value)}>
-                <div className="font-semibold">{l.label}</div>
-                <div className="text-sm text-muted">{l.desc}</div>
+            {([1, 2, 3] as Difficulty[]).map((d) => (
+              <button key={d} className={option(level === d)} onClick={() => setLevel(d)}>
+                <div className="font-semibold">{levels[d].label}</div>
+                <div className="text-sm text-muted">{levels[d].desc}</div>
               </button>
             ))}
           </div>
           <p className="mt-6 mb-3 text-sm font-semibold text-muted">Anything you&apos;re especially into? (optional)</p>
           <div className="flex flex-wrap gap-2">
-            {TOPICS.map((t) => {
+            {topicsIn(track).map((t) => {
               const on = interests.includes(t.id);
               return (
                 <button
@@ -99,7 +110,7 @@ export function Onboarding() {
           <h1 className="text-3xl font-bold tracking-tight">How much time do you want to learn?</h1>
           <div className="mt-6 grid gap-3">
             {GOALS.map((g) => (
-              <button key={g.label} className={option(false)} onClick={() => completeOnboarding({ level, dailyGoal: g.value, interests })}>
+              <button key={g.label} className={option(false)} onClick={() => completeOnboarding({ track, level, dailyGoal: g.value, interests })}>
                 <div className="font-semibold">{g.label}</div>
                 <div className="text-sm text-muted">{g.desc}</div>
               </button>

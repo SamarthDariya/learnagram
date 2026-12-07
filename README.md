@@ -67,7 +67,7 @@ CI also runs the tests against a temporary Postgres, fails if the schema changed
 
 ## Adding content
 
-Concepts live in `src/content/concepts.ts`, and topics and learning paths in `src/content/topics.ts`. Each concept follows the `Concept` type in `src/content/types.ts`. The `id`s in `related`, `prerequisites` and path `conceptIds` must match existing concepts.
+Software concepts live in `src/content/concepts.ts` and JEE Physics posts in `src/content/jee-physics.ts` (every worked number is re-checked in `jee-physics.test.ts`). Tracks, topics and learning paths are in `src/content/topics.ts`. Each concept follows the `Concept` type in `src/content/types.ts`. The `id`s in `related`, `prerequisites` and path `conceptIds` must match existing concepts.
 
 ## Code map
 

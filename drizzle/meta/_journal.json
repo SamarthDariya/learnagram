@@ -15,6 +15,13 @@
       "when": 1796640573321,
       "tag": "0001_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796650817318,
+      "tag": "0002_user_track",
+      "breakpoints": true
     }
   ]
 }

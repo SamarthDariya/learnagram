@@ -1,15 +1,58 @@
-import type { LearningPath, Topic } from "./types";
+import type { Difficulty, LearningPath, Topic, TopicId, TrackId } from "./types";
+
+export interface Track {
+  id: TrackId;
+  name: string;
+  emoji: string;
+  blurb: string;
+  levels: Record<Difficulty, { label: string; desc: string }>;
+}
+
+export const TRACKS: Track[] = [
+  {
+    id: "se",
+    name: "Software Engineering",
+    emoji: "💻",
+    blurb: "Backend, databases, system design",
+    levels: {
+      1: { label: "Beginner", desc: "Student or early in my career" },
+      2: { label: "Intermediate", desc: "I ship production code" },
+      3: { label: "Advanced", desc: "I design systems" },
+    },
+  },
+  {
+    id: "jee",
+    name: "JEE · Class 12 Physics",
+    emoji: "⚛️",
+    blurb: "Electrostatics, current, magnetism, optics",
+    levels: {
+      1: { label: "NCERT basics", desc: "Just started the chapter" },
+      2: { label: "JEE Main", desc: "Done NCERT, solving Main questions" },
+      3: { label: "JEE Advanced", desc: "Going for Advanced-level problems" },
+    },
+  },
+];
+
+export const trackById = (id: TrackId) => TRACKS.find((t) => t.id === id) ?? TRACKS[0];
 
 export const TOPICS: Topic[] = [
-  { id: "fundamentals", name: "Programming", emoji: "🧠", blurb: "Concurrency, memory, data structures" },
-  { id: "backend", name: "Backend", emoji: "🔌", blurb: "HTTP, APIs, auth, webhooks" },
-  { id: "databases", name: "Databases", emoji: "🗄️", blurb: "Indexes, transactions, scaling data" },
-  { id: "system-design", name: "System Design", emoji: "🏗️", blurb: "Caching, queues, distributed systems" },
-  { id: "infrastructure", name: "Infrastructure", emoji: "☁️", blurb: "Containers, CI/CD, observability" },
-  { id: "practices", name: "Eng Practices", emoji: "🛠️", blurb: "Git, testing, code quality" },
+  { id: "fundamentals", track: "se", name: "Programming", emoji: "🧠", blurb: "Concurrency, memory, data structures" },
+  { id: "backend", track: "se", name: "Backend", emoji: "🔌", blurb: "HTTP, APIs, auth, webhooks" },
+  { id: "databases", track: "se", name: "Databases", emoji: "🗄️", blurb: "Indexes, transactions, scaling data" },
+  { id: "system-design", track: "se", name: "System Design", emoji: "🏗️", blurb: "Caching, queues, distributed systems" },
+  { id: "infrastructure", track: "se", name: "Infrastructure", emoji: "☁️", blurb: "Containers, CI/CD, observability" },
+  { id: "practices", track: "se", name: "Eng Practices", emoji: "🛠️", blurb: "Git, testing, code quality" },
+  { id: "electrostatics", track: "jee", name: "Electrostatics", emoji: "⚡", blurb: "Charges, fields, Gauss, capacitors" },
+  { id: "current-electricity", track: "jee", name: "Current Electricity", emoji: "🔋", blurb: "Drift, Ohm, Kirchhoff, bridges" },
+  { id: "magnetism", track: "jee", name: "Magnetism & EMI", emoji: "🧲", blurb: "Lorentz force, Faraday, Lenz" },
+  { id: "optics", track: "jee", name: "Optics", emoji: "🔦", blurb: "Refraction, TIR, lenses" },
 ];
 
 export const topicById = (id: string) => TOPICS.find((t) => t.id === id);
+export const trackOfTopic = (id: TopicId): TrackId => topicById(id)?.track ?? "se";
+export const topicsIn = (track: TrackId) => TOPICS.filter((t) => t.track === track);
+/** "Beginner", "JEE Main", … depending on the topic's track */
+export const levelLabel = (topic: TopicId, d: Difficulty) => trackById(trackOfTopic(topic)).levels[d].label;
 
 export const PATHS: LearningPath[] = [
   {
@@ -44,5 +87,19 @@ export const PATHS: LearningPath[] = [
     topic: "backend",
     description: "HTTP, REST and the details that make APIs safe to call.",
     conceptIds: ["http-basics", "http-status-codes", "rest", "idempotency", "authn-vs-authz", "webhooks", "rate-limiting"],
+  },
+  {
+    id: "jee-electrostatics",
+    name: "Electrostatics in 4 posts",
+    topic: "electrostatics",
+    description: "Coulomb's law to capacitors: the ideas behind most JEE electrostatics questions.",
+    conceptIds: ["coulombs-law", "electric-field-lines", "gauss-law", "parallel-plate-capacitor"],
+  },
+  {
+    id: "jee-circuits",
+    name: "Circuits toolkit",
+    topic: "current-electricity",
+    description: "Drift velocity, Kirchhoff's rules and the Wheatstone bridge.",
+    conceptIds: ["drift-velocity", "kirchhoffs-laws", "wheatstone-bridge"],
   },
 ];

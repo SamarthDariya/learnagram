@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { CONCEPTS } from "@/content/concepts";
-import { PATHS, TOPICS, topicById } from "@/content/topics";
+import { PATHS, topicById, topicsIn, trackOfTopic } from "@/content/topics";
 import type { TopicId } from "@/content/types";
 import { useStore } from "@/lib/store";
 import { SearchIcon } from "./icons";
@@ -23,10 +23,10 @@ export function ExploreView({
   const results = useMemo(() => {
     const term = q.trim().toLowerCase();
     if (!term) return [];
-    return CONCEPTS.filter((c) =>
+    return CONCEPTS.filter((c) => trackOfTopic(c.topic) === state.track).filter((c) =>
       [c.title, c.hook, c.explanation, topicById(c.topic)?.name ?? ""].some((s) => s.toLowerCase().includes(term)),
     ).sort((a, b) => Number(!a.title.toLowerCase().includes(term)) - Number(!b.title.toLowerCase().includes(term)));
-  }, [q]);
+  }, [q, state.track]);
 
   return (
     <div className="no-scrollbar h-full overflow-y-auto px-4 pt-4 pb-6">
@@ -36,7 +36,7 @@ export function ExploreView({
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search concepts or topics, like caching"
+            placeholder={state.track === "jee" ? "Search, like Gauss or capacitor" : "Search concepts or topics, like caching"}
             className="w-full bg-transparent text-base outline-none placeholder:text-muted"
             type="search"
             enterKeyHint="search"
@@ -60,7 +60,7 @@ export function ExploreView({
           <>
             <h2 className="mt-6 mb-3 text-lg font-bold">Learning paths</h2>
             <div className="grid gap-3">
-              {PATHS.map((p) => {
+              {PATHS.filter((p) => trackOfTopic(p.topic) === state.track).map((p) => {
                 const done = p.conceptIds.filter((id) => state.progress[id]).length;
                 return (
                   <button key={p.id} onClick={() => onPath(p.id)} className="rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent">
@@ -81,7 +81,7 @@ export function ExploreView({
 
             <h2 className="mt-8 mb-3 text-lg font-bold">Topics</h2>
             <div className="grid grid-cols-2 gap-3">
-              {TOPICS.map((t) => {
+              {topicsIn(state.track).map((t) => {
                 const count = CONCEPTS.filter((c) => c.topic === t.id).length;
                 return (
                   <button

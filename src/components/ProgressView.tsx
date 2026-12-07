@@ -1,12 +1,12 @@
 "use client";
 
 import { CONCEPTS } from "@/content/concepts";
-import { TOPICS } from "@/content/topics";
+import { topicsIn, trackById, trackOfTopic, TRACKS } from "@/content/topics";
 import type { Difficulty } from "@/content/types";
 import { computeStreak, todayKey, useStore } from "@/lib/store";
 import { deleteAccountAndSignOut, GoogleButton, SignInTerms, signOutAndClear, useAccount } from "./Account";
 import { FlameIcon } from "./icons";
-import { LEVEL_LABEL, TOPIC_COLOR } from "./topicStyle";
+import { TOPIC_COLOR } from "./topicStyle";
 
 const GOAL_OPTIONS: (number | null)[] = [5, 10, 20, null];
 
@@ -20,7 +20,7 @@ export function ProgressView() {
   const learned = Object.keys(state.progress).length;
   const answered = Object.values(state.progress).filter((p) => p.lastCorrect !== undefined);
   const accuracy = answered.length ? Math.round((answered.filter((p) => p.lastCorrect).length / answered.length) * 100) : null;
-  const due = CONCEPTS.filter((c) => c.question && (state.progress[c.id]?.due ?? Infinity) <= Date.now()).length;
+  const due = CONCEPTS.filter((c) => trackOfTopic(c.topic) === state.track && c.question && (state.progress[c.id]?.due ?? Infinity) <= Date.now()).length;
 
   // last 7 days strip
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -64,7 +64,7 @@ export function ProgressView() {
         <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="mb-3 text-sm font-semibold">Topics</p>
           <div className="grid gap-3">
-            {TOPICS.map((t) => {
+            {topicsIn(state.track).map((t) => {
               const all = CONCEPTS.filter((c) => c.topic === t.id);
               const done = all.filter((c) => state.progress[c.id]).length;
               return (
@@ -88,11 +88,19 @@ export function ProgressView() {
 
         <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="mb-3 text-sm font-semibold">Settings</p>
+          <p className="mb-2 text-xs text-muted">Learning</p>
+          <div className="mb-4 flex flex-wrap gap-2">
+            {TRACKS.map((t) => (
+              <Chip key={t.id} on={state.track === t.id} onClick={() => updateSettings({ track: t.id })}>
+                {t.emoji} {t.name}
+              </Chip>
+            ))}
+          </div>
           <p className="mb-2 text-xs text-muted">Level</p>
-          <div className="mb-4 flex gap-2">
+          <div className="mb-4 flex flex-wrap gap-2">
             {([1, 2, 3] as Difficulty[]).map((l) => (
               <Chip key={l} on={state.level === l} onClick={() => updateSettings({ level: l })}>
-                {LEVEL_LABEL[l]}
+                {trackById(state.track).levels[l].label}
               </Chip>
             ))}
           </div>

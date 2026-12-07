@@ -1,15 +1,26 @@
+/** A separate feed for a different audience. Users pick one at onboarding and can switch in Progress. */
+export type TrackId = "se" | "jee";
+
 export type TopicId =
+  // software engineering
   | "fundamentals"
   | "backend"
   | "databases"
   | "system-design"
   | "infrastructure"
-  | "practices";
+  | "practices"
+  // JEE Class 12 Physics
+  | "electrostatics"
+  | "current-electricity"
+  | "magnetism"
+  | "optics";
 
-export type Difficulty = 1 | 2 | 3; // 1 beginner, 2 intermediate, 3 advanced
+/** SE: beginner / intermediate / advanced. JEE: NCERT basics / JEE Main / JEE Advanced. */
+export type Difficulty = 1 | 2 | 3;
 
 export interface Topic {
   id: TopicId;
+  track: TrackId;
   name: string;
   emoji: string;
   blurb: string;
@@ -25,7 +36,24 @@ export interface QuickCheck {
 }
 
 /** Diagrams drawn in code (src/visuals/scenes.tsx). Adding an id here requires adding its scene. */
-export type SceneId = "http-request" | "load-balancer" | "cache-aside" | "db-index" | "message-queue" | "rate-limiter";
+export type SceneId =
+  | "http-request"
+  | "load-balancer"
+  | "cache-aside"
+  | "db-index"
+  | "message-queue"
+  | "rate-limiter"
+  // JEE Physics
+  | "coulomb"
+  | "field-lines"
+  | "gauss"
+  | "capacitor"
+  | "drift"
+  | "kirchhoff"
+  | "wheatstone"
+  | "lorentz"
+  | "faraday"
+  | "tir";
 
 /**
  * A visual made in code: an SVG scene that plays step by step like a short reel.

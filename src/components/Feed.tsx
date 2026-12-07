@@ -29,7 +29,7 @@ export function Feed({
   const [scrolled, setScrolled] = useState(false);
   const startIndex = useRef(0);
 
-  // Build the feed only when the mode or seed changes, not on every state update,
+  // Build the feed only when the mode, seed or track changes, not on every state update,
   // so cards don't reshuffle under the user's thumb.
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -46,7 +46,7 @@ export function Feed({
     startIndex.current = start;
     setItems(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modeKey, seed, hydrated]);
+  }, [modeKey, seed, hydrated, state.track]);
 
   // Position the feed before paint whenever a new list arrives. Without this the
   // browser's scroll-snap keeps whichever card was snapped before (e.g. the end card).

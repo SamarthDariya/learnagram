@@ -13,10 +13,13 @@ Read this file before changing architecture, adding dependencies or adding infra
   - `src/lib/merge.ts` merges two copies of a user's state (device and server). It is pure and covered by `merge.test.ts`.
   - `/api/sync` handles sync, `/api/events` receives tracking events (`src/lib/track.ts`), and `npm run metrics` prints the PRD success metrics.
   - Both are rate limited in Postgres (`src/lib/server/rateLimit.ts`). `/api/account` deletes an account. `/privacy` and `/terms` describe what we store: update them when that changes.
-- **Next and later:** see [`TODO.md`](TODO.md). Keep it updated when work is planned or shipped.
+- **Next and later:** GitHub issues on the project board (https://github.com/users/SamarthDariya/projects/1). `TODO.md` lists what shipped.
 - **Phase 3 (in progress):** Instagram-style posts. Each concept is a post you swipe sideways through (`src/lib/slides.ts`, `src/components/Post.tsx`).
   Visuals and "video" are drawn in code: SVG scenes in `src/visuals/scenes.tsx`, built from `src/visuals/kit.tsx`, played step by step by `Reel.tsx`.
   Real image/video files (`Concept.media`) and creator `author`s are supported by the feed but come later with the creator platform.
+- **Tracks:** `se` (software engineering) and `jee` (JEE Class 12, Physics first). Each topic belongs to a track (`src/content/topics.ts`);
+  the user's `track` is a synced setting, and "For you", Explore and Progress show only that track. JEE posts live in `src/content/jee-physics.ts`,
+  their diagrams in `src/visuals/physics.tsx`.
 - **Long term:** move hosting from Vercel to **AWS**. Every decision must keep that move cheap.
 
 ## Portability rules (stay ready to move to AWS)
@@ -47,6 +50,8 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
 - **Fixed card structure.** Every concept card keeps the structure: hook → explanation → example → takeaway, plus optional quick check, deeper explanation and related concepts.
   As slides: cover (hook) → animated diagram → explanation → example → takeaway → quick check. Diagram captions: one per step, short.
 - **AI generates, humans curate.** No unreviewed AI content gets published.
+  Exception (owner's decision, 2026-12-07): JEE posts ship after Claude's own checks and are fixed from user reports ("Report a mistake",
+  listed by `npm run metrics`). Every number in a JEE post must be recomputed in `src/content/jee-physics.test.ts`.
 - **Phone first.** Test on phone-sized screens (about 360–390px wide) and respect safe-area insets.
 
 ## Data rules

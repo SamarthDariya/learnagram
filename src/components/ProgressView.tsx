@@ -4,6 +4,7 @@ import { CONCEPTS } from "@/content/concepts";
 import { TOPICS } from "@/content/topics";
 import type { Difficulty } from "@/content/types";
 import { computeStreak, todayKey, useStore } from "@/lib/store";
+import { GoogleButton, signOutAndClear, useAccount } from "./Account";
 import { FlameIcon } from "./icons";
 import { LEVEL_LABEL, TOPIC_COLOR } from "./topicStyle";
 
@@ -12,6 +13,8 @@ const GOAL_OPTIONS: (number | null)[] = [5, 10, 20, null];
 /** Lightweight progress, not an LMS dashboard (PRD §11). */
 export function ProgressView() {
   const { state, updateSettings, reset } = useStore();
+  const account = useAccount();
+  const signedIn = account.status === "authenticated";
   const streak = computeStreak(state.days);
   const today = state.days[todayKey()]?.length ?? 0;
   const learned = Object.keys(state.progress).length;
@@ -31,6 +34,8 @@ export function ProgressView() {
     <div className="no-scrollbar h-full overflow-y-auto px-4 pt-4 pb-6">
       <div className="mx-auto flex max-w-xl flex-col gap-4">
         <h1 className="text-2xl font-bold">Progress</h1>
+
+        <AccountCard />
 
         <div className="grid grid-cols-3 gap-3">
           <Stat value={<span className="flex items-center gap-1 text-orange-400"><FlameIcon className="h-5 w-5" />{streak}</span>} label="day streak" />
@@ -99,10 +104,16 @@ export function ProgressView() {
               </Chip>
             ))}
           </div>
-          <p className="mt-5 text-xs text-muted">Progress is stored on this device. Accounts and sync are coming later.</p>
+          <p className="mt-5 text-xs text-muted">
+            {signedIn ? "Progress is saved to your account and synced across devices." : "Progress is stored on this device."}
+          </p>
           <button
             onClick={() => {
-              if (confirm("Reset all progress, bookmarks and settings on this device?")) reset();
+              const msg = signedIn
+                ? "Reset all progress, bookmarks and settings in your account and on this device?"
+                : "Reset all progress, bookmarks and settings on this device?";
+              // when signed in, the reset syncs to the account and other devices
+              if (confirm(msg)) reset();
             }}
             className="mt-3 text-sm text-bad underline-offset-2 hover:underline"
           >
@@ -110,6 +121,47 @@ export function ProgressView() {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function AccountCard() {
+  const account = useAccount();
+  const { clearLocal } = useStore();
+  if (account.status === "disabled" || account.status === "loading") return null;
+
+  if (account.status === "unauthenticated") {
+    return (
+      <div className="rounded-2xl border border-line bg-surface p-4">
+        <p className="font-semibold">Keep your progress safe</p>
+        <p className="mt-1 mb-3 text-sm text-muted">Sign in to sync your streak, bookmarks and reviews across devices. What you&apos;ve learned here comes with you.</p>
+        <GoogleButton className="w-full" />
+      </div>
+    );
+  }
+
+  if (account.status !== "authenticated") return null;
+  const { user } = account;
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4">
+      {user.image ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={user.image} alt="" className="h-10 w-10 rounded-full" referrerPolicy="no-referrer" />
+      ) : (
+        <div className="brand-gradient flex h-10 w-10 items-center justify-center rounded-full font-bold text-white">{(user.name ?? user.email ?? "?")[0]}</div>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-semibold">{user.name ?? user.email}</p>
+        <p className="text-xs text-good">✓ Synced to your account</p>
+      </div>
+      <button
+        onClick={() => {
+          if (confirm("Sign out? Your progress stays in your account and is removed from this device.")) signOutAndClear(clearLocal);
+        }}
+        className="rounded-full border border-line px-3 py-1.5 text-sm text-muted"
+      >
+        Sign out
+      </button>
     </div>
   );
 }

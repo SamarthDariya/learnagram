@@ -1,52 +1,22 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Difficulty, TopicId } from "@/content/types";
+import { mergeStates } from "./merge";
+import { DEFAULT_STATE, type ConceptProgress, type UserState } from "./state";
+import { resumeTracking, track } from "./track";
+
+export { DEFAULT_STATE, type ConceptProgress, type UserState };
 
 /**
- * All user state lives in localStorage for V1 (anonymous usage, no backend).
- * The shape is versioned so it can later be synced to an account.
+ * User learning state. Always kept in localStorage so the app works without an account
+ * (PRD §18). When signed in, <SyncManager> merges it with the server copy.
  */
 
 const STORAGE_KEY = "learnagram:v1";
 const DAY = 24 * 60 * 60 * 1000;
 /** Leitner-style review intervals in days, indexed by box */
 const REVIEW_INTERVALS = [1, 3, 7, 14, 30];
-
-export interface ConceptProgress {
-  firstSeen: number;
-  lastSeen: number;
-  timesSeen: number;
-  /** spaced repetition box (0 = struggling) */
-  box: number;
-  /** timestamp when this concept should come back as a review */
-  due?: number;
-  lastCorrect?: boolean;
-}
-
-export interface UserState {
-  onboarded: boolean;
-  level: Difficulty;
-  /** concepts per day; null = no limit */
-  dailyGoal: number | null;
-  interests: TopicId[];
-  bookmarks: string[];
-  known: string[];
-  progress: Record<string, ConceptProgress>;
-  /** local date (YYYY-MM-DD) → concept ids learned that day */
-  days: Record<string, string[]>;
-}
-
-const DEFAULT_STATE: UserState = {
-  onboarded: false,
-  level: 1,
-  dailyGoal: 10,
-  interests: [],
-  bookmarks: [],
-  known: [],
-  progress: {},
-  days: {},
-};
 
 export function todayKey(d = new Date()) {
   const y = d.getFullYear();
@@ -94,7 +64,12 @@ interface StoreApi {
   toggleBookmark: (conceptId: string) => void;
   markKnown: (conceptId: string) => void;
   recordAnswer: (conceptId: string, correct: boolean) => void;
+  /** merge a copy from elsewhere (the server) into local state */
+  mergeRemote: (remote: UserState) => void;
+  /** "Reset progress": wipes progress here and, via sync, in the account and on other devices */
   reset: () => void;
+  /** clear only this device (e.g. on sign-out); the account keeps its data */
+  clearLocal: () => void;
 }
 
 const StoreContext = createContext<StoreApi | null>(null);
@@ -102,22 +77,28 @@ const StoreContext = createContext<StoreApi | null>(null);
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<UserState>(DEFAULT_STATE);
   const [hydrated, setHydrated] = useState(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     setState(load());
     setHydrated(true);
+    resumeTracking();
   }, []);
 
   useEffect(() => {
     if (hydrated) save(state);
   }, [state, hydrated]);
 
-  const completeOnboarding: StoreApi["completeOnboarding"] = useCallback(
-    (p) => setState((s) => ({ ...s, ...p, onboarded: true })),
+  const completeOnboarding: StoreApi["completeOnboarding"] = useCallback((p) => {
+    setState((s) => ({ ...s, ...p, onboarded: true, settingsChangedAt: Date.now() }));
+    track("onboarding_complete", { props: { level: p.level, dailyGoal: p.dailyGoal, interests: p.interests } });
+  }, []);
+
+  const updateSettings: StoreApi["updateSettings"] = useCallback(
+    (p) => setState((s) => ({ ...s, ...p, settingsChangedAt: Date.now() })),
     [],
   );
-
-  const updateSettings: StoreApi["updateSettings"] = useCallback((p) => setState((s) => ({ ...s, ...p })), []);
 
   const markSeen = useCallback((id: string) => {
     setState((s) => {
@@ -130,19 +111,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         progress: {
           ...s.progress,
           [id]: prev
-            ? { ...prev, lastSeen: now, timesSeen: prev.timesSeen + 1 }
-            : { firstSeen: now, lastSeen: now, timesSeen: 1, box: 1, due: now + REVIEW_INTERVALS[1] * DAY },
+            ? { ...prev, lastSeen: now, timesSeen: prev.timesSeen + 1, updatedAt: now }
+            : { firstSeen: now, lastSeen: now, timesSeen: 1, box: 1, due: now + REVIEW_INTERVALS[1] * DAY, updatedAt: now },
         },
         days: today.includes(id) ? s.days : { ...s.days, [key]: [...today, id] },
       };
     });
+    track("concept_view", { conceptId: id });
   }, []);
 
   const toggleBookmark = useCallback((id: string) => {
-    setState((s) => ({
-      ...s,
-      bookmarks: s.bookmarks.includes(id) ? s.bookmarks.filter((b) => b !== id) : [id, ...s.bookmarks],
-    }));
+    track(stateRef.current.bookmarks.includes(id) ? "unbookmark" : "bookmark", { conceptId: id });
+    setState((s) => {
+      const on = s.bookmarks.includes(id);
+      return {
+        ...s,
+        bookmarks: on ? s.bookmarks.filter((b) => b !== id) : [id, ...s.bookmarks],
+        flagChangedAt: { ...s.flagChangedAt, [`b:${id}`]: Date.now() },
+      };
+    });
   }, []);
 
   const markKnown = useCallback((id: string) => {
@@ -152,6 +139,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return {
         ...s,
         known: s.known.includes(id) ? s.known : [...s.known, id],
+        flagChangedAt: { ...s.flagChangedAt, [`k:${id}`]: now },
         // known concepts come back rarely (as a review in ~30 days)
         progress: {
           ...s.progress,
@@ -162,10 +150,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             box: REVIEW_INTERVALS.length - 1,
             due: now + REVIEW_INTERVALS[REVIEW_INTERVALS.length - 1] * DAY,
             lastCorrect: prev?.lastCorrect,
+            updatedAt: now,
           },
         },
       };
     });
+    track("mark_known", { conceptId: id });
   }, []);
 
   const recordAnswer = useCallback((id: string, correct: boolean) => {
@@ -173,20 +163,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const now = Date.now();
       const prev = s.progress[id] ?? { firstSeen: now, lastSeen: now, timesSeen: 1, box: 0 };
       const box = correct ? Math.min(prev.box + 1, REVIEW_INTERVALS.length - 1) : 0;
+      const unknow = !correct && s.known.includes(id);
       return {
         ...s,
         // struggled with it → it's no longer "known"
-        known: correct ? s.known : s.known.filter((k) => k !== id),
-        progress: { ...s.progress, [id]: { ...prev, box, lastCorrect: correct, due: now + REVIEW_INTERVALS[box] * DAY } },
+        known: unknow ? s.known.filter((k) => k !== id) : s.known,
+        flagChangedAt: unknow ? { ...s.flagChangedAt, [`k:${id}`]: now } : s.flagChangedAt,
+        progress: {
+          ...s.progress,
+          [id]: { ...prev, box, lastCorrect: correct, due: now + REVIEW_INTERVALS[box] * DAY, updatedAt: now },
+        },
       };
     });
+    track("quiz_answer", { conceptId: id, props: { correct } });
   }, []);
 
-  const reset = useCallback(() => setState({ ...DEFAULT_STATE }), []);
+  const mergeRemote = useCallback((remote: UserState) => setState((s) => mergeStates(s, remote)), []);
+
+  const reset = useCallback(() => setState({ ...DEFAULT_STATE, resetAt: Date.now() }), []);
+  const clearLocal = useCallback(() => setState({ ...DEFAULT_STATE }), []);
 
   const api = useMemo<StoreApi>(
-    () => ({ state, hydrated, completeOnboarding, updateSettings, markSeen, toggleBookmark, markKnown, recordAnswer, reset }),
-    [state, hydrated, completeOnboarding, updateSettings, markSeen, toggleBookmark, markKnown, recordAnswer, reset],
+    () => ({ state, hydrated, completeOnboarding, updateSettings, markSeen, toggleBookmark, markKnown, recordAnswer, mergeRemote, reset, clearLocal }),
+    [state, hydrated, completeOnboarding, updateSettings, markSeen, toggleBookmark, markKnown, recordAnswer, mergeRemote, reset, clearLocal],
   );
 
   return <StoreContext.Provider value={api}>{children}</StoreContext.Provider>;

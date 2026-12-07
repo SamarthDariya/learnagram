@@ -1,0 +1,160 @@
+import {
+  bigint,
+  bigserial,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+import type { AdapterAccountType } from "next-auth/adapters";
+
+/*
+ * Schema changes go through Drizzle migrations only (`npm run db:generate`).
+ * See CLAUDE.md → Portability rules.
+ */
+
+// ─────────────── Auth.js tables (shape required by @auth/drizzle-adapter) ───────────────
+
+export const users = pgTable("users", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text("name"),
+  email: text("email").unique(),
+  emailVerified: timestamp("email_verified", { mode: "date" }),
+  image: text("image"),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+});
+
+export const accounts = pgTable(
+  "accounts",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").$type<AdapterAccountType>().notNull(),
+    provider: text("provider").notNull(),
+    providerAccountId: text("provider_account_id").notNull(),
+    refresh_token: text("refresh_token"),
+    access_token: text("access_token"),
+    expires_at: integer("expires_at"),
+    token_type: text("token_type"),
+    scope: text("scope"),
+    id_token: text("id_token"),
+    session_state: text("session_state"),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.providerAccountId] })],
+);
+
+export const sessions = pgTable("sessions", {
+  sessionToken: text("session_token").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expires: timestamp("expires", { mode: "date" }).notNull(),
+});
+
+export const verificationTokens = pgTable(
+  "verification_tokens",
+  {
+    identifier: text("identifier").notNull(),
+    token: text("token").notNull(),
+    expires: timestamp("expires", { mode: "date" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.identifier, t.token] })],
+);
+
+// ─────────────── Learning state (synced from the client) ───────────────
+
+/** One row per user: onboarding answers and settings. */
+export const userSettings = pgTable("user_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  onboarded: boolean("onboarded").notNull().default(false),
+  level: smallint("level").notNull().default(1),
+  /** concepts per day; null = no limit */
+  dailyGoal: smallint("daily_goal"),
+  interests: jsonb("interests").$type<string[]>().notNull().default([]),
+  /** epoch ms of the last settings change, used for last-write-wins merging */
+  changedAt: bigint("changed_at", { mode: "number" }).notNull().default(0),
+  /** epoch ms of the last "Reset progress"; older data from any device is ignored */
+  resetAt: bigint("reset_at", { mode: "number" }).notNull().default(0),
+});
+
+/**
+ * One row per (user, concept): the user's relationship with a concept.
+ * This is the table the recommendation engine and spaced repetition will query.
+ * Timestamps are epoch ms (numbers) so they match the client state 1:1.
+ */
+export const userConcepts = pgTable(
+  "user_concepts",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    conceptId: text("concept_id").notNull(),
+    firstSeen: bigint("first_seen", { mode: "number" }),
+    lastSeen: bigint("last_seen", { mode: "number" }),
+    timesSeen: integer("times_seen").notNull().default(0),
+    /** spaced repetition box (0 = struggling) */
+    box: smallint("box").notNull().default(0),
+    due: bigint("due", { mode: "number" }),
+    lastCorrect: boolean("last_correct"),
+    /** last change to the progress fields above (epoch ms) */
+    updatedAt: bigint("updated_at", { mode: "number" }),
+    bookmarked: boolean("bookmarked").notNull().default(false),
+    bookmarkChangedAt: bigint("bookmark_changed_at", { mode: "number" }).notNull().default(0),
+    known: boolean("known").notNull().default(false),
+    knownChangedAt: bigint("known_changed_at", { mode: "number" }).notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.conceptId] }), index("user_concepts_due_idx").on(t.userId, t.due)],
+);
+
+/** Which concepts a user learned on which local day; drives streaks and daily goals. */
+export const learningDays = pgTable(
+  "learning_days",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** local date YYYY-MM-DD as seen by the user's device */
+    day: text("day").notNull(),
+    conceptId: text("concept_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day, t.conceptId] })],
+);
+
+// ─────────────── Usage tracking (PRD §23 metrics) ───────────────
+
+/**
+ * Append-only product events. Anonymous users are tracked by a random device id;
+ * once they sign in, user_id is filled as well so funnels can join the two.
+ */
+export const events = pgTable(
+  "events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    /** client-generated id; resent events are ignored */
+    eventId: text("event_id").notNull().unique(),
+    anonId: text("anon_id").notNull(),
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    sessionId: text("session_id").notNull(),
+    type: text("type").notNull(),
+    conceptId: text("concept_id"),
+    props: jsonb("props").$type<Record<string, unknown>>(),
+    /** time on the client */
+    clientTs: timestamp("client_ts", { mode: "date", withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("events_anon_ts_idx").on(t.anonId, t.clientTs),
+    index("events_type_ts_idx").on(t.type, t.clientTs),
+    index("events_user_idx").on(t.userId),
+  ],
+);

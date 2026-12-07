@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { buildFeed, feedTitle, type FeedItem, type FeedMode } from "@/lib/feed";
 import { computeStreak, todayKey, useStore } from "@/lib/store";
+import { track } from "@/lib/track";
+import { GoogleButton, useAccount } from "./Account";
 import { ConceptCard } from "./ConceptCard";
 import { ArrowLeftIcon, FlameIcon } from "./icons";
 
@@ -20,6 +22,7 @@ export function Feed({
   toast: (msg: string) => void;
 }) {
   const { state, hydrated, markKnown } = useStore();
+  const account = useAccount();
   const scroller = useRef<HTMLDivElement>(null);
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [seed, setSeed] = useState(() => Date.now() % 100000);
@@ -78,7 +81,10 @@ export function Feed({
   const goal = state.dailyGoal;
   const prevCount = useRef(todayCount);
   useEffect(() => {
-    if (goal && prevCount.current < goal && todayCount >= goal) toast(`🎉 Daily goal reached: ${goal} concepts today`);
+    if (goal && prevCount.current < goal && todayCount >= goal) {
+      toast(`🎉 Daily goal reached: ${goal} concepts today`);
+      track("daily_goal_reached", { props: { goal } });
+    }
     prevCount.current = todayCount;
   }, [todayCount, goal, toast]);
 
@@ -125,7 +131,10 @@ export function Feed({
               review={it.review}
               step={isPath ? { index: i, total: all.length } : undefined}
               showSwipeHint={i === 0 && !scrolled}
-              onMore={() => onOpenConcept(it.concept.id)}
+              onMore={() => {
+                track("teach_more", { conceptId: it.concept.id });
+                onOpenConcept(it.concept.id);
+              }}
               onKnown={() => {
                 markKnown(it.concept.id);
                 toast("Got it. We'll show this one less often.");
@@ -152,6 +161,12 @@ export function Feed({
                 Shuffle and go again
               </button>
             </div>
+            {account.status === "unauthenticated" && items.length > 0 && (
+              <div className="mt-2 w-full max-w-xs border-t border-line pt-4">
+                <p className="mb-2 text-sm text-muted">Don&apos;t lose your streak. Sync it to your account.</p>
+                <GoogleButton className="w-full" />
+              </div>
+            )}
           </section>
         )}
       </div>

@@ -1,0 +1,64 @@
+# LearnAgram: project rules
+
+A phone-first, Reels-style learning feed. Product spec: `PRD — Swipe-Based Micro-Learning Platform.md`.
+Read this file before changing architecture, adding dependencies or adding infrastructure.
+
+## Where we are
+
+- **Phase 1 (done):** a Next.js PWA with no backend. Content is in `src/content/*.ts` and user progress is in localStorage.
+  Live at https://learnagram.vercel.app. Deploys run only through GitHub Actions (`.github/workflows/ci-deploy.yml`).
+- **Phase 2:** Postgres (Neon) + Drizzle ORM + Auth.js (Google), with optional login, progress sync and first-party usage tracking.
+  - `src/db/schema.ts` defines the tables, `drizzle/` holds the migrations, and `src/db/index.ts` creates the `pg` pool.
+  - `src/auth.ts` is Auth.js (Google, JWT sessions, users stored in Postgres).
+  - `src/lib/merge.ts` merges two copies of a user's state (device and server). It is pure and covered by `merge.test.ts`.
+  - `/api/sync` handles sync, `/api/events` receives tracking events (`src/lib/track.ts`), and `npm run metrics` prints the PRD success metrics.
+- **Next and later:** see [`TODO.md`](TODO.md). Keep it updated when work is planned or shipped.
+- **Long term:** move hosting from Vercel to **AWS**. Every decision must keep that move cheap.
+
+## Portability rules (stay ready to move to AWS)
+
+The app must run unchanged as a plain Node.js container. Vercel is only where it's hosted today.
+
+1. **Use the standard Postgres driver.** Use `pg` (node-postgres) with Drizzle. Don't use `@neondatabase/serverless` or any other host-specific driver.
+   Moving to RDS or Aurora should only mean changing `DATABASE_URL`.
+2. **No Vercel-only services.** No Vercel KV, Blob, Edge Config, Vercel Analytics, Vercel Cron or `@vercel/*` runtime packages.
+   - Usage tracking goes into our own Postgres `events` table.
+   - Files and video go to **S3** (or an S3-compatible API) behind a CDN.
+   - Scheduled jobs run from GitHub Actions or a plain HTTP endpoint that an external scheduler can call.
+3. **Node.js runtime only.** Don't use `export const runtime = "edge"`, and don't rely on Vercel-specific build behaviour.
+4. **Settings come only from environment variables.** That covers `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, the site URL and any future keys.
+   Never hard-code hostnames or credentials, and never commit `.env*` files. Keep `.env.example` up to date.
+5. **Keep it containerizable.** `next.config.ts` uses `output: "standalone"`, a `Dockerfile` lives at the repo root, and CI builds the Docker image on every change.
+6. **Keep business logic in our own code.** Logic goes in our own TypeScript (`src/lib`, API routes or server actions), not in host-specific functions or database rules,
+   so recommendations, spaced repetition and content publishing can move anywhere.
+7. **Change the schema only through Drizzle migrations** that are checked into the repo. Never change the schema by hand in a dashboard.
+8. **CI/CD lives in GitHub Actions.** The lint, typecheck, build and Docker steps don't depend on the host. Only the deploy job is Vercel-specific,
+   and it's the only part that should change when we move to AWS.
+
+## Product rules (from the PRD)
+
+- **Optional login.** The app must be fully usable without signing in. Login is optional and comes after the user has tried the product.
+  On first sign-in, merge the progress already in localStorage into the account. Never discard it.
+- **Optimize for learning, not addiction.** Optimize for how much people meaningfully learn, not how long they scroll. Avoid heavy gamification.
+- **Fixed card structure.** Every concept card keeps the structure: hook → explanation → example → takeaway, plus optional quick check, deeper explanation and related concepts.
+- **AI generates, humans curate.** No unreviewed AI content gets published.
+- **Phone first.** Test on phone-sized screens (about 360–390px wide) and respect safe-area insets.
+
+## Data rules
+
+- **Device state stays primary.** localStorage is always the source the UI reads. Sync merges it with the server and never replaces it wholesale.
+- **Every syncable change carries a timestamp** (`updatedAt`, `flagChangedAt`, `settingsChangedAt`, `resetAt`). Merging must stay
+  idempotent and order-independent. Add a test to `merge.test.ts` for any new syncable field.
+- **"Reset progress" sets `resetAt`.** Merging drops anything older than it, so a stale device can't bring old progress back.
+  Signing out only clears this device (`clearLocal`) and is not a reset.
+- **Validate everything coming from the client** (`src/lib/validate.ts` and the events route). Cap sizes and reject unknown ids.
+- **Events are append-only and carry a client `eid`.** Duplicates are ignored, so resending is always safe.
+- **Migrations must be backwards compatible.** Preview deployments share the production database, and migrations run only on `main`.
+
+## Conventions
+
+- Next.js App Router, TypeScript, Tailwind v4. Colors come from CSS tokens in `src/app/globals.css`.
+- Content types are in `src/content/types.ts`. When adding concepts, ids in `related`, `prerequisites` and paths must exist.
+- Wrap every localStorage access in try/catch, because it can be unavailable in private mode.
+- Before pushing, run `npm run lint`, `npm run typecheck`, `npm test` (with a local Postgres for the DB tests) and `npm run build`.
+- A push to `main` deploys to production, so use a pull request (which gets a preview link) for anything risky.

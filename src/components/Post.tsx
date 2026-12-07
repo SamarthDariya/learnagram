@@ -11,7 +11,7 @@ import { QuickCheck } from "./QuickCheck";
 import { Reel } from "./Reel";
 import { LEVEL_LABEL, TOPIC_COLOR } from "./topicStyle";
 
-/** ms a post must stay on screen to count as "learned" */
+/** ms on a slide past the cover before the concept counts as "learned" */
 const SEEN_AFTER_MS = 2500;
 const DOUBLE_TAP_MS = 300;
 const LEARNAGRAM: Author = { name: "LearnAgram", handle: "learnagram" };
@@ -54,25 +54,23 @@ export function Post({
   const color = TOPIC_COLOR[concept.topic];
   const author = concept.author ?? LEARNAGRAM;
 
-  // On screen: count as learned after a moment, and let the reel play.
+  // Is this post on screen? (plays the reel, enables arrow keys)
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        clearTimeout(timer);
-        setOnScreen(entry.isIntersecting);
-        if (entry.isIntersecting) timer = setTimeout(() => markSeen(concept.id), SEEN_AFTER_MS);
-      },
-      { threshold: 0.6 },
-    );
+    const io = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting), { threshold: 0.6 });
     io.observe(el);
-    return () => {
-      clearTimeout(timer);
-      io.disconnect();
-    };
-  }, [concept.id, markSeen]);
+    return () => io.disconnect();
+  }, []);
+
+  // Count as learned only after a moment on a slide past the cover. The cover is just the
+  // hook, so scrolling past covers must not mark concepts learned, schedule reviews or fill
+  // the daily goal.
+  useEffect(() => {
+    if (!onScreen || slide === 0) return;
+    const timer = setTimeout(() => markSeen(concept.id), SEEN_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [onScreen, slide, concept.id, markSeen]);
 
   // How far people swipe through a post (are the slides read?).
   useEffect(() => {

@@ -58,7 +58,7 @@ CI also runs the tests against a temporary Postgres, fails if the schema changed
 
 ## What's in V1
 
-- **Feed**: full-screen cards with scroll-snap (swipe on phones, arrow keys or `j`/`k` on desktop). A card counts as learned after about 2.5s on screen.
+- **Feed**: one full-screen post per concept (swipe up/down on phones, arrow keys or `j`/`k` on desktop; left/right for slides). A concept counts as learned after about 2.5s on any slide past the cover, not on the cover alone.
 - **Post**: Instagram-style slides: cover (the hook), an animated diagram, explanation, example, takeaway and an optional quick check. Double-tap to save.
 - **Actions**: bookmark, "I know this" (hides the card and brings it back as a review in about 30 days), and "Teach me more" (deeper explanation plus related concepts).
 - **Modes**: For you (picked by your level and interests), Topic, and Learning Path (resumes at your first unseen concept).

@@ -1,5 +1,5 @@
 import { CONCEPTS, conceptById } from "@/content/concepts";
-import { PATHS, topicById } from "@/content/topics";
+import { PATHS, topicById, trackOfTopic } from "@/content/topics";
 import type { Concept, TopicId } from "@/content/types";
 import type { UserState } from "./store";
 
@@ -51,8 +51,9 @@ export function buildFeed(mode: FeedMode, state: UserState, seed: number): FeedI
 
   const now = Date.now();
   const known = new Set(state.known);
-  let pool = CONCEPTS;
-  if (mode.kind === "topic") pool = pool.filter((c) => c.topic === mode.topic);
+  // "For you" shows only the user's track; a chosen topic shows that topic.
+  let pool = CONCEPTS.filter((c) => trackOfTopic(c.topic) === state.track);
+  if (mode.kind === "topic") pool = CONCEPTS.filter((c) => c.topic === mode.topic);
 
   // Spaced repetition: concepts with a quick-check that are due come back.
   const reviews = pool.filter((c) => {

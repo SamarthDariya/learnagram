@@ -4,6 +4,7 @@
  *  - Learning sessions: sessions with ≥5 concepts, per week (north star)
  *  - Engagement: concepts per session, quiz accuracy
  *  - Retention: D1 / D7 / D30 return rates
+ *  - Reported mistakes: posts users flagged as wrong, to fix first
  */
 import { Pool } from "pg";
 
@@ -44,6 +45,10 @@ const QUERIES: Record<string, string> = {
            round(100.0 * count(*) filter (where exists (select 1 from active a where a.anon_id = f.anon_id and a.d = f.d0 + 7)) / nullif(count(*), 0), 1) as d7_pct,
            round(100.0 * count(*) filter (where exists (select 1 from active a where a.anon_id = f.anon_id and a.d = f.d0 + 30)) / nullif(count(*), 0), 1) as d30_pct
     from first_seen f`,
+  "Reported mistakes (last 30 days, most reported first)": `
+    select concept_id, props->>'reason' as reason, props->>'slide' as slide, count(*) as reports, max(client_ts)::date as last
+    from events where type = 'report' and client_ts > now() - interval '30 days'
+    group by 1, 2, 3 order by reports desc, last desc limit 30`,
   "Accounts": `
     select count(*) as users, count(*) filter (where created_at > now() - interval '7 days') as new_this_week from users`,
 };

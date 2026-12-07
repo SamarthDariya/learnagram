@@ -1,4 +1,5 @@
-import type { Difficulty, TopicId } from "@/content/types";
+import { TOPICS as ALL_TOPICS, TRACKS } from "@/content/topics";
+import type { Difficulty, TopicId, TrackId } from "@/content/types";
 import type { ConceptProgress, UserState } from "./state";
 
 /**
@@ -8,7 +9,8 @@ import type { ConceptProgress, UserState } from "./state";
 
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TOPICS: TopicId[] = ["fundamentals", "backend", "databases", "system-design", "infrastructure", "practices"];
+const TOPICS: TopicId[] = ALL_TOPICS.map((t) => t.id);
+const TRACK_IDS: TrackId[] = TRACKS.map((t) => t.id);
 const MAX_CONCEPTS = 5000;
 const MAX_DAYS = 3660;
 /** device clocks may run a little fast; anything further ahead is treated as "now" */
@@ -31,6 +33,8 @@ export function sanitizeState(input: unknown, now: number): UserState | null {
     return n === undefined ? undefined : n > now + MAX_CLOCK_SKEW_MS ? now : n;
   };
 
+  // older app versions don't send a track: they only had software engineering
+  const track = TRACK_IDS.includes(input.track as TrackId) ? (input.track as TrackId) : "se";
   const level = [1, 2, 3].includes(input.level as number) ? (input.level as Difficulty) : 1;
   const dg = input.dailyGoal;
   const dailyGoal = dg === null ? null : typeof dg === "number" && Number.isInteger(dg) && dg > 0 && dg <= 500 ? dg : 10;
@@ -76,6 +80,7 @@ export function sanitizeState(input: unknown, now: number): UserState | null {
 
   return {
     onboarded: input.onboarded === true,
+    track,
     level,
     dailyGoal,
     interests,

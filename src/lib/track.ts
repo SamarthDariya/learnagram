@@ -18,7 +18,8 @@ export type EventType =
   | "sign_in"
   | "daily_goal_reached"
   | "slide_view"
-  | "share";
+  | "share"
+  | "report";
 
 interface TrackedEvent {
   /** unique id so a resent event is stored only once */

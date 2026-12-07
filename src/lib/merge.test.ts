@@ -36,6 +36,15 @@ describe("mergeStates", () => {
     expect(merged.days["2026-12-02"]).toEqual(["acid"]);
   });
 
+  it("takes the track from the newer settings and resets it with the other settings", () => {
+    const phone = base({ track: "jee", settingsChangedAt: 20 });
+    const laptop = base({ track: "se", settingsChangedAt: 10 });
+    expect(mergeStates(phone, laptop).track).toBe("jee");
+    expect(mergeStates(laptop, phone).track).toBe("jee");
+    // a reset after the switch brings back the default (the user picks again at onboarding)
+    expect(mergeStates(phone, base({ resetAt: 30 })).track).toBe("se");
+  });
+
   it("syncs a bookmark removal when it is newer than the add", () => {
     const phone = base({ bookmarks: [], flagChangedAt: { "b:rest": 200 } }); // removed at t=200
     const server = base({ bookmarks: ["rest"], flagChangedAt: { "b:rest": 100 } }); // added at t=100
@@ -75,7 +84,9 @@ describe("sanitizeState", () => {
   });
 
   it("drops invalid ids, dates, flags and values", () => {
+    expect(sanitizeState({ track: "jee" }, Date.now())!.track).toBe("jee");
     const s = sanitizeState({
+      track: "chemistry",
       level: 9,
       dailyGoal: -1,
       interests: ["backend", "nope"],
@@ -84,6 +95,7 @@ describe("sanitizeState", () => {
       progress: { "ok-id": { firstSeen: 1, lastSeen: 2, timesSeen: 1, box: 99 }, "bad id": { firstSeen: 1, lastSeen: 1 }, other: { lastSeen: 1 } },
       days: { "2026-12-01": ["ok-id", "BAD"], yesterday: ["ok-id"] },
     }, Date.now())!;
+    expect(s.track).toBe("se");
     expect(s.level).toBe(1);
     expect(s.dailyGoal).toBe(10);
     expect(s.interests).toEqual(["backend"]);

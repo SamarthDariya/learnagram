@@ -64,6 +64,7 @@ export function mergeStates(x: UserState, y: UserState): UserState {
 
   return {
     onboarded: a.onboarded || b.onboarded,
+    track: settingsFrom.track ?? DEFAULT_STATE.track,
     level: settingsFrom.level,
     dailyGoal: settingsFrom.dailyGoal,
     interests: settingsFrom.interests,
@@ -91,7 +92,7 @@ function dropBefore(s: UserState, cut: number): UserState {
   return {
     ...(settingsKept
       ? s
-      : { ...s, level: DEFAULT_STATE.level, dailyGoal: DEFAULT_STATE.dailyGoal, interests: DEFAULT_STATE.interests, onboarded: false }),
+      : { ...s, track: DEFAULT_STATE.track, level: DEFAULT_STATE.level, dailyGoal: DEFAULT_STATE.dailyGoal, interests: DEFAULT_STATE.interests, onboarded: false }),
     settingsChangedAt: settingsKept ? s.settingsChangedAt : 0,
     bookmarks: s.bookmarks.filter(keptFlag("b")),
     known: s.known.filter(keptFlag("k")),

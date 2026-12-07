@@ -49,6 +49,7 @@ export async function loadUserState(db: Executor, userId: string): Promise<UserS
   };
   if (settings) {
     state.onboarded = settings.onboarded;
+    state.track = settings.track === "jee" ? "jee" : "se";
     state.level = settings.level as Difficulty;
     state.dailyGoal = settings.dailyGoal;
     state.interests = settings.interests as TopicId[];
@@ -98,6 +99,7 @@ async function writeUserState(tx: Executor, userId: string, s: UserState) {
       .values({
         userId,
         onboarded: s.onboarded,
+        track: s.track,
         level: s.level,
         dailyGoal: s.dailyGoal,
         interests: s.interests,
@@ -108,6 +110,7 @@ async function writeUserState(tx: Executor, userId: string, s: UserState) {
         target: userSettings.userId,
         set: {
           onboarded: s.onboarded,
+          track: s.track,
           level: s.level,
           dailyGoal: s.dailyGoal,
           interests: s.interests,

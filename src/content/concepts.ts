@@ -1,10 +1,11 @@
+import { JEE_PHYSICS } from "./jee-physics";
 import type { Concept } from "./types";
 
 /**
- * Starter concept set for the V1 experiment.
+ * Software engineering concepts, then the JEE track (./jee-physics.ts).
  * Every concept follows the PRD card structure: hook → explanation → example → takeaway (+ optional check).
  */
-export const CONCEPTS: Concept[] = [
+const SOFTWARE: Concept[] = [
   // ───────────────────────── Backend ─────────────────────────
   {
     id: "http-basics",
@@ -760,5 +761,7 @@ git merge origin/main     # adds a merge commit`,
     related: ["ci-cd"],
   },
 ];
+
+export const CONCEPTS: Concept[] = [...SOFTWARE, ...JEE_PHYSICS];
 
 export const conceptById = (id: string) => CONCEPTS.find((c) => c.id === id);

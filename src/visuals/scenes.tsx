@@ -2,6 +2,7 @@
 
 import type { SceneId } from "@/content/types";
 import { Appear, Arrow, Badge, Label, Node, Packet, SceneSvg, useProgress, type SceneProps } from "./kit";
+import { PHYSICS_SCENES } from "./physics";
 
 /**
  * Diagrams drawn in code, one per SceneId. Each scene shows what happens at each step;
@@ -235,4 +236,5 @@ export const SCENES: Record<SceneId, { steps: number; Scene: (p: SceneProps) => 
   "db-index": { steps: 4, Scene: DbIndex },
   "message-queue": { steps: 4, Scene: MessageQueue },
   "rate-limiter": { steps: 4, Scene: RateLimiter },
+  ...PHYSICS_SCENES,
 };

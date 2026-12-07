@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "LearnAgram",
     short_name: "LearnAgram",
-    description: "Learn software engineering one swipe at a time.",
+    description: "Learn software engineering and JEE Physics one swipe at a time.",
     start_url: "/",
     display: "standalone",
     orientation: "portrait",

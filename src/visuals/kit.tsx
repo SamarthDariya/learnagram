@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * Building blocks for diagrams drawn in code (SVG). Scenes in ./scenes.tsx combine them
@@ -142,7 +142,7 @@ export function Label({ x, y, text, show = true, size = 10.5, anchor = "middle" 
   );
 }
 
-function pointAt(path: Pt[], t: number): Pt {
+export function pointAt(path: Pt[], t: number): Pt {
   if (path.length === 1) return path[0];
   const seg = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
   const total = seg.reduce((a, b) => a + b, 0);
@@ -157,7 +157,7 @@ function pointAt(path: Pt[], t: number): Pt {
   return path[path.length - 1];
 }
 
-const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+export const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 /** Runs t from 0 to 1 over `dur` ms (after `delay`) while `run` is true. */
 export function useProgress(run: boolean, dur: number, delay = 0) {
@@ -204,6 +204,158 @@ export function Packet({ path, run, color, label, dur = 1100, delay = 0 }: { pat
           {label}
         </text>
       )}
+    </g>
+  );
+}
+
+/**
+ * Moves smoothly to `target` whenever it changes (e.g. a charge sliding to a new distance).
+ * With reduced motion it jumps straight there.
+ */
+export function useTween(target: number, dur = 900) {
+  const [v, setV] = useState(target);
+  const cur = useRef(target);
+  useEffect(() => {
+    const from = cur.current;
+    if (from === target) return;
+    if (prefersReducedMotion()) {
+      cur.current = target;
+      setV(target);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / dur);
+      cur.current = from + (target - from) * ease(p);
+      setV(cur.current);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, dur]);
+  return v;
+}
+
+/** Seconds since `run` turned true, ticking every frame (0 while stopped or with reduced motion). */
+export function useClock(run: boolean) {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    setT(0);
+    if (!run || prefersReducedMotion()) return;
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      setT((now - start) / 1000);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [run]);
+  return t;
+}
+
+/** A force / field / velocity arrow. Thicker than Arrow, with an optional label at the tip. */
+export function Vec({ from, to, color, width = 2.5, label, show = true }: { from: Pt; to: Pt; color: string; width?: number; label?: string; show?: boolean }) {
+  const [x1, y1] = from;
+  const [x2, y2] = to;
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  if (len < 2) return null;
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  const head = Math.min(9, len * 0.6);
+  const base: Pt = [x2 - head * 0.8 * Math.cos(a), y2 - head * 0.8 * Math.sin(a)];
+  const p1: Pt = [x2 - head * Math.cos(a - 0.5), y2 - head * Math.sin(a - 0.5)];
+  const p2: Pt = [x2 - head * Math.cos(a + 0.5), y2 - head * Math.sin(a + 0.5)];
+  return (
+    <Appear show={show}>
+      <line x1={x1} y1={y1} x2={base[0]} y2={base[1]} stroke={color} strokeWidth={width} strokeLinecap="round" />
+      <polygon points={`${x2},${y2} ${p1.join(",")} ${p2.join(",")}`} fill={color} />
+      {label && (
+        <text x={x2 + 12 * Math.cos(a)} y={y2 + 12 * Math.sin(a) + 4} textAnchor="middle" fontSize={11} fontWeight={700} fill={color}>
+          {label}
+        </text>
+      )}
+    </Appear>
+  );
+}
+
+export const POS = "#f87171";
+export const NEG = "#60a5fa";
+
+/** A point charge: red with + or blue with −. */
+export function Charge({ x, y, sign, r = 14, label, show = true }: { x: number; y: number; sign: 1 | -1; r?: number; label?: string; show?: boolean }) {
+  const c = sign > 0 ? POS : NEG;
+  return (
+    <Appear show={show}>
+      <circle cx={x} cy={y} r={r + 5} fill={c} opacity={0.18} />
+      <circle cx={x} cy={y} r={r} fill={c} />
+      <text x={x} y={y + r * 0.4} textAnchor="middle" fontSize={r * 1.25} fontWeight={800} fill="#0b0b10">
+        {sign > 0 ? "+" : "−"}
+      </text>
+      {label && (
+        <text x={x} y={y + r + 17} textAnchor="middle" fontSize={11} fill="var(--muted)">
+          {label}
+        </text>
+      )}
+    </Appear>
+  );
+}
+
+/** A wire from `from` to `to` with a resistor zigzag in the middle and an optional label beside it. */
+export function Resistor({ from, to, label, color = "var(--text)", labelSide = 1 }: { from: Pt; to: Pt; label?: string; color?: string; labelSide?: 1 | -1 }) {
+  const [x1, y1] = from;
+  const [x2, y2] = to;
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  const u: Pt = [(x2 - x1) / len, (y2 - y1) / len];
+  const n: Pt = [-u[1], u[0]];
+  const at = (d: number, off = 0): Pt => [x1 + u[0] * d + n[0] * off, y1 + u[1] * d + n[1] * off];
+  const zig = Math.min(40, len * 0.5);
+  const s = (len - zig) / 2;
+  const pts: Pt[] = [from, at(s)];
+  for (let i = 0; i < 6; i++) pts.push(at(s + (zig * (i + 0.5)) / 6, i % 2 ? -6 : 6));
+  pts.push(at(s + zig), to);
+  const lp = at(len / 2, labelSide * 17);
+  return (
+    <g>
+      <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--muted)" strokeWidth={1.75} strokeLinejoin="round" />
+      {label && (
+        <text x={lp[0]} y={lp[1] + 4} textAnchor="middle" fontSize={11} fontWeight={700} fill={color}>
+          {label}
+        </text>
+      )}
+    </g>
+  );
+}
+
+/** A plain wire through the given points. */
+export function Wire({ points }: { points: Pt[] }) {
+  return <polyline points={points.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--muted)" strokeWidth={1.75} strokeLinejoin="round" />;
+}
+
+/** A cell: long thin plate (+) and short thick plate (−), centred on (x, y), across a wire running sideways or up/down. */
+export function Cell({ x, y, vertical = false, flip = false }: { x: number; y: number; vertical?: boolean; flip?: boolean }) {
+  // `vertical`: the wire runs up/down, so the plates lie flat.
+  const d = flip ? -6 : 6;
+  const long = vertical ? [x - 11, y - d, x + 11, y - d] : [x - d, y - 11, x - d, y + 11];
+  const short = vertical ? [x - 6, y + d, x + 6, y + d] : [x + d, y - 6, x + d, y + 6];
+  return (
+    <g stroke="var(--text)" strokeLinecap="round">
+      <line x1={long[0]} y1={long[1]} x2={long[2]} y2={long[3]} strokeWidth={2} />
+      <line x1={short[0]} y1={short[1]} x2={short[2]} y2={short[3]} strokeWidth={4} />
+    </g>
+  );
+}
+
+/** A galvanometer: circle with a needle turned by `deflect` degrees. */
+export function Galvo({ x, y, deflect, r = 16 }: { x: number; y: number; deflect: number; r?: number }) {
+  const a = ((deflect - 90) * Math.PI) / 180;
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r} fill="var(--surface-2)" stroke="var(--text)" strokeWidth={1.5} />
+      <line x1={x} y1={y + r * 0.45} x2={x + r * 0.8 * Math.cos(a)} y2={y + r * 0.45 + r * 0.8 * Math.sin(a)} stroke={Math.abs(deflect) > 2 ? "var(--bad)" : "var(--text)"} strokeWidth={2} strokeLinecap="round" />
+      <text x={x} y={y + r - 3} textAnchor="middle" fontSize={8} fontWeight={700} fill="var(--muted)">
+        G
+      </text>
     </g>
   );
 }

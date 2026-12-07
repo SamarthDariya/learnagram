@@ -1,4 +1,4 @@
-import type { Difficulty, TopicId } from "@/content/types";
+import type { Difficulty, TopicId, TrackId } from "@/content/types";
 
 /** Shape of a user's learning state, shared by the client store, sync merge and server. */
 
@@ -17,11 +17,13 @@ export interface ConceptProgress {
 
 export interface UserState {
   onboarded: boolean;
+  /** which feed: software engineering or JEE */
+  track: TrackId;
   level: Difficulty;
   /** concepts per day; null = no limit */
   dailyGoal: number | null;
   interests: TopicId[];
-  /** last change to level / dailyGoal / interests */
+  /** last change to track / level / dailyGoal / interests */
   settingsChangedAt: number;
   bookmarks: string[];
   known: string[];
@@ -36,6 +38,7 @@ export interface UserState {
 
 export const DEFAULT_STATE: UserState = {
   onboarded: false,
+  track: "se",
   level: 1,
   dailyGoal: 10,
   interests: [],

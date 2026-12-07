@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { Difficulty, TopicId } from "@/content/types";
+import type { Difficulty, TopicId, TrackId } from "@/content/types";
 import { mergeStates } from "./merge";
 import { DEFAULT_STATE, type ConceptProgress, type UserState } from "./state";
 import { resumeTracking, track } from "./track";
@@ -58,8 +58,8 @@ export function computeStreak(days: Record<string, string[]>) {
 interface StoreApi {
   state: UserState;
   hydrated: boolean;
-  completeOnboarding: (p: { level: Difficulty; dailyGoal: number | null; interests: TopicId[] }) => void;
-  updateSettings: (p: Partial<Pick<UserState, "level" | "dailyGoal">>) => void;
+  completeOnboarding: (p: { track: TrackId; level: Difficulty; dailyGoal: number | null; interests: TopicId[] }) => void;
+  updateSettings: (p: Partial<Pick<UserState, "track" | "level" | "dailyGoal">>) => void;
   markSeen: (conceptId: string) => void;
   toggleBookmark: (conceptId: string) => void;
   markKnown: (conceptId: string) => void;
@@ -92,7 +92,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const completeOnboarding: StoreApi["completeOnboarding"] = useCallback((p) => {
     setState((s) => ({ ...s, ...p, onboarded: true, settingsChangedAt: Date.now() }));
-    track("onboarding_complete", { props: { level: p.level, dailyGoal: p.dailyGoal, interests: p.interests } });
+    track("onboarding_complete", { props: { track: p.track, level: p.level, dailyGoal: p.dailyGoal, interests: p.interests } });
   }, []);
 
   const updateSettings: StoreApi["updateSettings"] = useCallback(

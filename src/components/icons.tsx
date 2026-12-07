@@ -73,3 +73,10 @@ export const ShareIcon = ({ className }: P) => (
     <path d="M22 3 11 14M22 3l-7 19-4-8-8-4z" />
   </svg>
 );
+export const MoreIcon = ({ className }: P) => (
+  <svg {...base(className)}>
+    <circle cx="5" cy="12" r="1" fill="currentColor" />
+    <circle cx="12" cy="12" r="1" fill="currentColor" />
+    <circle cx="19" cy="12" r="1" fill="currentColor" />
+  </svg>
+);

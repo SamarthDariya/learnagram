@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth, isAuthConfigured } from "@/auth";
 import { getDb } from "@/db";
 import { deleteUserState, loadUserState, syncUserState } from "@/lib/server/userState";
+import { hitRateLimit, LIMITS, tooManyRequests } from "@/lib/server/rateLimit";
 import { readJson } from "@/lib/server/readJson";
 import { sanitizeState } from "@/lib/validate";
 
@@ -19,6 +20,8 @@ async function requireUser() {
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) };
+  const limited = await hitRateLimit(getDb(), `sync:user:${userId}`, LIMITS.syncPerUser);
+  if (!limited.ok) return { error: tooManyRequests(limited.retryAfterSec) };
   return { userId };
 }
 

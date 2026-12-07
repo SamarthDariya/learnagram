@@ -7,11 +7,12 @@ Read this file before changing architecture, adding dependencies or adding infra
 
 - **Phase 1 (done):** a Next.js PWA with no backend. Content is in `src/content/*.ts` and user progress is in localStorage.
   Live at https://learnagram.vercel.app. Deploys run only through GitHub Actions (`.github/workflows/ci-deploy.yml`).
-- **Phase 2:** Postgres (Neon) + Drizzle ORM + Auth.js (Google), with optional login, progress sync and first-party usage tracking.
+- **Phase 2 (done, live since 2026-12-07):** Postgres (Neon) + Drizzle ORM + Auth.js (Google), with optional login, progress sync and first-party usage tracking.
   - `src/db/schema.ts` defines the tables, `drizzle/` holds the migrations, and `src/db/index.ts` creates the `pg` pool.
   - `src/auth.ts` is Auth.js (Google, JWT sessions, users stored in Postgres).
   - `src/lib/merge.ts` merges two copies of a user's state (device and server). It is pure and covered by `merge.test.ts`.
   - `/api/sync` handles sync, `/api/events` receives tracking events (`src/lib/track.ts`), and `npm run metrics` prints the PRD success metrics.
+  - Both are rate limited in Postgres (`src/lib/server/rateLimit.ts`). `/api/account` deletes an account. `/privacy` and `/terms` describe what we store: update them when that changes.
 - **Next and later:** see [`TODO.md`](TODO.md). Keep it updated when work is planned or shipped.
 - **Long term:** move hosting from Vercel to **AWS**. Every decision must keep that move cheap.
 
@@ -57,7 +58,7 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
 
 ## Conventions
 
-- Next.js App Router, TypeScript, Tailwind v4. Colors come from CSS tokens in `src/app/globals.css`.
+- Node 24 (`.nvmrc`, `package.json` engines, Dockerfile and CI must match). Next.js App Router, TypeScript, Tailwind v4. Colors come from CSS tokens in `src/app/globals.css`.
 - Content types are in `src/content/types.ts`. When adding concepts, ids in `related`, `prerequisites` and paths must exist.
 - Wrap every localStorage access in try/catch, because it can be unavailable in private mode.
 - Before pushing, run `npm run lint`, `npm run typecheck`, `npm test` (with a local Postgres for the DB tests) and `npm run build`.

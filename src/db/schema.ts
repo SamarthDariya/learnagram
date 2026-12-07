@@ -158,3 +158,21 @@ export const events = pgTable(
     index("events_user_idx").on(t.userId),
   ],
 );
+
+// ─────────────── Rate limiting ───────────────
+
+/**
+ * Fixed-window request counters (src/lib/server/rateLimit.ts). Kept in Postgres rather than
+ * a host-specific store such as Vercel KV, so it works the same on AWS.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    /** e.g. "events:ip:<hash of the IP>" or "sync:user:<id>" */
+    key: text("key").notNull(),
+    /** epoch ms when the window started */
+    windowStart: bigint("window_start", { mode: "number" }).notNull(),
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
+);

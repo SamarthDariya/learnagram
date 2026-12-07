@@ -6,6 +6,8 @@ Built from the PRD (`PRD — Swipe-Based Micro-Learning Platform.md`). Progress 
 
 ## Run it
 
+Needs Node 24 (see `.nvmrc`).
+
 ```bash
 npm install
 npm run dev            # http://localhost:3000
@@ -77,7 +79,9 @@ Concepts live in `src/content/concepts.ts`, and topics and learning paths in `sr
 | `src/lib/feed.ts` | Builds each feed (ranking, reviews, paths) |
 | `src/components/Account.tsx` | Google sign-in, background sync |
 | `src/components/Feed.tsx`, `ConceptCard.tsx` | The scrolling feed |
-| `src/auth.ts`, `src/app/api/*` | Auth.js, `/api/sync`, `/api/events` |
+| `src/auth.ts`, `src/app/api/*` | Auth.js, `/api/sync`, `/api/events`, `/api/account` |
+| `src/lib/server/rateLimit.ts` | Rate limits for the API, stored in Postgres |
+| `src/app/privacy`, `src/app/terms` | Privacy policy and terms |
 | `src/db/schema.ts`, `drizzle/` | Postgres tables and migrations |
 | `scripts/` | Migration runner and metrics report |
 | `Dockerfile` | Standalone production image |

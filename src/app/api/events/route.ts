@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth, isAuthConfigured } from "@/auth";
 import { getDb, isDbConfigured } from "@/db";
 import { events } from "@/db/schema";
+import { hitRateLimit, ipKey, LIMITS, tooManyRequests } from "@/lib/server/rateLimit";
 import { readJson } from "@/lib/server/readJson";
 
 /** Batched first-party usage events (see src/lib/track.ts). */
@@ -35,14 +36,8 @@ export async function POST(req: Request) {
   const list = (body.value as { events?: unknown })?.events;
   if (!Array.isArray(list)) return NextResponse.json({ error: "invalid_events" }, { status: 400 });
 
-  let userId: string | null = null;
-  if (isAuthConfigured()) {
-    const session = await auth();
-    userId = session?.user?.id ?? null;
-  }
-
   const now = Date.now();
-  const rows = list
+  const valid = list
     .slice(0, MAX_EVENTS)
     .filter((e): e is Record<string, unknown> => typeof e === "object" && e !== null)
     .filter(
@@ -57,20 +52,31 @@ export async function POST(req: Request) {
         typeof e.ts === "number" &&
         e.ts > now - TS_WINDOW.past &&
         e.ts < now + TS_WINDOW.future,
-    )
-    .map((e) => {
-      const props = typeof e.props === "object" && e.props !== null && !Array.isArray(e.props) ? (e.props as Record<string, unknown>) : null;
-      return {
-        eventId: e.eid as string,
-        anonId: e.anonId as string,
-        userId,
-        sessionId: e.sessionId as string,
-        type: e.type as string,
-        conceptId: typeof e.conceptId === "string" && CONCEPT.test(e.conceptId) ? e.conceptId : null,
-        props: props && JSON.stringify(props).length <= 2000 ? props : null,
-        clientTs: new Date(e.ts as number),
-      };
-    });
+    );
+
+  // each event counts, and so does every request (even one with nothing valid in it)
+  const limited = await hitRateLimit(getDb(), `events:ip:${ipKey(req)}`, LIMITS.eventsPerIp, Math.max(1, valid.length));
+  if (!limited.ok) return tooManyRequests(limited.retryAfterSec);
+
+  let userId: string | null = null;
+  if (isAuthConfigured()) {
+    const session = await auth();
+    userId = session?.user?.id ?? null;
+  }
+
+  const rows = valid.map((e) => {
+    const props = typeof e.props === "object" && e.props !== null && !Array.isArray(e.props) ? (e.props as Record<string, unknown>) : null;
+    return {
+      eventId: e.eid as string,
+      anonId: e.anonId as string,
+      userId,
+      sessionId: e.sessionId as string,
+      type: e.type as string,
+      conceptId: typeof e.conceptId === "string" && CONCEPT.test(e.conceptId) ? e.conceptId : null,
+      props: props && JSON.stringify(props).length <= 2000 ? props : null,
+      clientTs: new Date(e.ts as number),
+    };
+  });
 
   if (rows.length) await getDb().insert(events).values(rows).onConflictDoNothing({ target: events.eventId });
   return new NextResponse(null, { status: 204 });

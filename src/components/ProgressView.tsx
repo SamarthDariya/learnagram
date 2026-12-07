@@ -4,7 +4,7 @@ import { CONCEPTS } from "@/content/concepts";
 import { TOPICS } from "@/content/topics";
 import type { Difficulty } from "@/content/types";
 import { computeStreak, todayKey, useStore } from "@/lib/store";
-import { GoogleButton, signOutAndClear, useAccount } from "./Account";
+import { deleteAccountAndSignOut, GoogleButton, SignInTerms, signOutAndClear, useAccount } from "./Account";
 import { FlameIcon } from "./icons";
 import { LEVEL_LABEL, TOPIC_COLOR } from "./topicStyle";
 
@@ -12,7 +12,7 @@ const GOAL_OPTIONS: (number | null)[] = [5, 10, 20, null];
 
 /** Lightweight progress, not an LMS dashboard (PRD §11). */
 export function ProgressView() {
-  const { state, updateSettings, reset } = useStore();
+  const { state, updateSettings, reset, clearLocal } = useStore();
   const account = useAccount();
   const signedIn = account.status === "authenticated";
   const streak = computeStreak(state.days);
@@ -119,7 +119,19 @@ export function ProgressView() {
           >
             Reset progress
           </button>
+          {signedIn && (
+            <button
+              onClick={() => {
+                if (!confirm("Delete your account? Your synced progress, bookmarks and settings are removed for good. This can't be undone.")) return;
+                deleteAccountAndSignOut(clearLocal).catch(() => alert("Couldn't delete your account. Check your connection and try again."));
+              }}
+              className="mt-3 block text-sm text-bad underline-offset-2 hover:underline"
+            >
+              Delete account
+            </button>
+          )}
         </div>
+        <LegalLinks />
       </div>
     </div>
   );
@@ -136,6 +148,7 @@ function AccountCard() {
         <p className="font-semibold">Keep your progress safe</p>
         <p className="mt-1 mb-3 text-sm text-muted">Sign in to sync your streak, bookmarks and reviews across devices. What you&apos;ve learned here comes with you.</p>
         <GoogleButton className="w-full" />
+        <SignInTerms />
       </div>
     );
   }
@@ -180,5 +193,19 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
     <button onClick={onClick} className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-accent bg-accent/15" : "border-line"}`}>
       {children}
     </button>
+  );
+}
+
+function LegalLinks() {
+  return (
+    <p className="text-center text-xs text-muted">
+      <a href="/privacy" className="underline-offset-2 hover:underline">
+        Privacy
+      </a>
+      {" · "}
+      <a href="/terms" className="underline-offset-2 hover:underline">
+        Terms
+      </a>
+    </p>
   );
 }

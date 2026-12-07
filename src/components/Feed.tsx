@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { buildFeed, feedTitle, type FeedItem, type FeedMode } from "@/lib/feed";
 import { computeStreak, todayKey, useStore } from "@/lib/store";
 import { track } from "@/lib/track";
-import { GoogleButton, useAccount } from "./Account";
+import { GoogleButton, SignInTerms, useAccount } from "./Account";
 import { ConceptCard } from "./ConceptCard";
 import { ArrowLeftIcon, FlameIcon } from "./icons";
 
@@ -165,6 +165,7 @@ export function Feed({
               <div className="mt-2 w-full max-w-xs border-t border-line pt-4">
                 <p className="mb-2 text-sm text-muted">Don&apos;t lose your streak. Sync it to your account.</p>
                 <GoogleButton className="w-full" />
+                <SignInTerms />
               </div>
             )}
           </section>

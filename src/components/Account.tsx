@@ -42,6 +42,10 @@ function SessionBridge({ children }: { children: React.ReactNode }) {
 
 const SYNC_DEBOUNCE_MS = 3000;
 
+/** Set when the Google button is pressed; the first sync after the redirect back counts the sign-in. */
+const SIGN_IN_KEY = "learnagram:signing-in";
+const SIGN_IN_MAX_MS = 10 * 60 * 1000;
+
 /*
  * Sign-out guard. Bumped when the user signs out: a sync that started before that is
  * ignored when it returns, and no new sync starts until the next sign-in (which reloads
@@ -97,11 +101,12 @@ function SyncManager() {
   useEffect(() => {
     if (!userId || !hydrated) return;
     lastSynced.current = null;
-    const key = `learnagram:signed-in:${userId}`;
+    // count a sign-in only when the user just came back from Google, not on every page load
     try {
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, "1");
-        track("sign_in");
+      const started = Number(localStorage.getItem(SIGN_IN_KEY));
+      if (started) {
+        localStorage.removeItem(SIGN_IN_KEY);
+        if (Date.now() - started < SIGN_IN_MAX_MS) track("sign_in");
       }
     } catch {}
     sync.current();
@@ -127,6 +132,9 @@ function SyncManager() {
 }
 
 export function signInWithGoogle() {
+  try {
+    localStorage.setItem(SIGN_IN_KEY, String(Date.now()));
+  } catch {}
   return signIn("google");
 }
 
@@ -137,6 +145,18 @@ export async function signOutAndClear(clearLocal: () => void) {
   clearLocal();
   await signOut({ redirect: false });
   clearLocal(); // again, in case anything landed while signing out
+}
+
+/** Delete the account on the server, then sign out and clear this device. */
+export async function deleteAccountAndSignOut(clearLocal: () => void) {
+  syncBlocked = true;
+  syncEpoch++;
+  const res = await fetch("/api/account", { method: "DELETE" });
+  if (!res.ok) {
+    syncBlocked = false;
+    throw new Error(`delete failed: ${res.status}`);
+  }
+  await signOutAndClear(clearLocal);
 }
 
 export function GoogleButton({ label = "Continue with Google", className = "" }: { label?: string; className?: string }) {
@@ -153,5 +173,21 @@ export function GoogleButton({ label = "Continue with Google", className = "" }:
       </svg>
       {label}
     </button>
+  );
+}
+
+export function SignInTerms() {
+  return (
+    <p className="mt-3 text-center text-xs text-muted">
+      By signing in you agree to the{" "}
+      <a href="/terms" className="underline">
+        Terms
+      </a>{" "}
+      and{" "}
+      <a href="/privacy" className="underline">
+        Privacy policy
+      </a>
+      .
+    </p>
   );
 }

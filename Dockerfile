@@ -1,20 +1,23 @@
+# check=skip=SecretsUsedInArgOrEnv
+# (AUTH_TRUST_HOST below is a flag, not a secret; the check only matches its name.)
+
 # Production image: the same app that runs on Vercel, as a plain Node.js container
 # (AWS App Runner / ECS / anywhere). Build: docker build -t learnagram .
 # Run: docker run -p 3000:3000 --env-file .env learnagram
 
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

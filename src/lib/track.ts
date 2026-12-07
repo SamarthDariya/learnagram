@@ -16,7 +16,9 @@ export type EventType =
   | "teach_more"
   | "feed_mode"
   | "sign_in"
-  | "daily_goal_reached";
+  | "daily_goal_reached"
+  | "slide_view"
+  | "share";
 
 interface TrackedEvent {
   /** unique id so a resent event is stored only once */

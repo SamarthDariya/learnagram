@@ -1,0 +1,87 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { Visual } from "@/content/types";
+import { SCENES } from "@/visuals/scenes";
+
+/** How long each step of a reel stays on screen. */
+const STEP_MS = 3200;
+
+/**
+ * "Video" made in code: plays a diagram step by step with captions while `active`.
+ * Tap to pause or resume; tap again at the end to replay.
+ */
+export function Reel({ visual, color, active }: { visual: Visual; color: string; active: boolean }) {
+  const { Scene } = SCENES[visual.scene];
+  const last = visual.steps.length - 1;
+  const [step, setStep] = useState(0);
+  const [paused, setPaused] = useState(false);
+  /** bumped on every (re)start so the progress bar animations restart too */
+  const [run, setRun] = useState(0);
+
+  // Start from the beginning each time the reel comes on screen.
+  useEffect(() => {
+    if (active) {
+      setStep(0);
+      setPaused(false);
+      setRun((r) => r + 1);
+    }
+  }, [active]);
+
+  // Time left on the current step, so pausing and resuming matches the progress bar.
+  const remaining = useRef(STEP_MS);
+  useEffect(() => {
+    remaining.current = STEP_MS;
+  }, [step, run]);
+  useEffect(() => {
+    if (!active || paused || step >= last) return;
+    const started = performance.now();
+    const t = setTimeout(() => setStep((s) => s + 1), remaining.current);
+    return () => {
+      clearTimeout(t);
+      remaining.current = Math.max(0, remaining.current - (performance.now() - started));
+    };
+  }, [active, paused, step, last, run]);
+
+  const done = step >= last;
+  const onTap = () => {
+    if (done) {
+      setStep(0);
+      setPaused(false);
+      setRun((r) => r + 1);
+    } else setPaused((p) => !p);
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex gap-1 px-1 pb-2" aria-hidden>
+        {visual.steps.map((_, i) => (
+          <div key={`${i}-${run}`} className="h-1 flex-1 overflow-hidden rounded-full bg-white/15">
+            <div
+              className="h-full rounded-full"
+              style={{
+                background: color,
+                width: i < step || (i === step && done) ? "100%" : i === step ? undefined : "0%",
+                animation: i === step && !done && active ? `reel-fill ${STEP_MS}ms linear forwards` : undefined,
+                animationPlayState: paused ? "paused" : "running",
+              }}
+            />
+          </div>
+        ))}
+      </div>
+
+      <button onClick={onTap} className="relative min-h-0 flex-1" aria-label={done ? "Replay" : paused ? "Play" : "Pause"}>
+        {active && <Scene step={step} color={color} />}
+        {(paused || done) && (
+          <span className="anim-fade absolute right-1 bottom-1 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white">
+            {done ? "↻ Replay" : "▶ Play"}
+          </span>
+        )}
+      </button>
+
+      <p key={step} className="anim-fade min-h-[3.2em] px-1 pt-2 text-center text-[15px] leading-snug font-medium text-balance" aria-live="polite">
+        {visual.steps[step]}
+      </p>
+    </div>
+  );
+}

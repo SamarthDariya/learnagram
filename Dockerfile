@@ -1,3 +1,6 @@
+# check=skip=SecretsUsedInArgOrEnv
+# (AUTH_TRUST_HOST below is a flag, not a secret; the check only matches its name.)
+
 # Production image: the same app that runs on Vercel, as a plain Node.js container
 # (AWS App Runner / ECS / anywhere). Build: docker build -t learnagram .
 # Run: docker run -p 3000:3000 --env-file .env learnagram

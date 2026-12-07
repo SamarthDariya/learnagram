@@ -58,7 +58,7 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
 
 ## Conventions
 
-- Node 24 (`.nvmrc`, `package.json` engines, Dockerfile and CI must match). Next.js App Router, TypeScript, Tailwind v4. Colors come from CSS tokens in `src/app/globals.css`.
+- Node 24 (`.nvmrc` is the source; `package.json` engines and the Dockerfile must match it; CI reads `.nvmrc`). Next.js App Router, TypeScript, Tailwind v4. Colors come from CSS tokens in `src/app/globals.css`.
 - Content types are in `src/content/types.ts`. When adding concepts, ids in `related`, `prerequisites` and paths must exist.
 - Wrap every localStorage access in try/catch, because it can be unavailable in private mode.
 - Before pushing, run `npm run lint`, `npm run typecheck`, `npm test` (with a local Postgres for the DB tests) and `npm run build`.

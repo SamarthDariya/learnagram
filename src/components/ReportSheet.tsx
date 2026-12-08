@@ -1,6 +1,7 @@
 "use client";
 
 import { track } from "@/lib/track";
+import type { PostView } from "@/content/types";
 import { Sheet } from "./Sheet";
 
 const REASONS = [
@@ -18,13 +19,13 @@ const REASONS = [
 export function ReportSheet({
   open,
   onClose,
-  conceptId,
+  post,
   slide,
   onSent,
 }: {
   open: boolean;
   onClose: () => void;
-  conceptId: string;
+  post: Pick<PostView, "id" | "conceptId" | "version">;
   /** which slide was showing, e.g. "explain" */
   slide: string;
   onSent: () => void;
@@ -37,7 +38,8 @@ export function ReportSheet({
           <button
             key={r.id}
             onClick={() => {
-              track("report", { conceptId, props: { reason: r.id, slide } });
+              // the version tells us whether a report is about text we've already fixed
+              track("report", { conceptId: post.conceptId, props: { post: post.id, v: post.version, reason: r.id, slide } });
               onClose();
               onSent();
             }}

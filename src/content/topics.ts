@@ -1,4 +1,4 @@
-import type { Difficulty, LearningPath, Topic, TopicId, TrackId } from "./types";
+import type { Difficulty, LearningPath, Subject, SubjectId, Topic, TopicId, TrackId } from "./types";
 
 export interface Track {
   id: TrackId;
@@ -35,17 +35,24 @@ export const TRACKS: Track[] = [
 
 export const trackById = (id: TrackId) => TRACKS.find((t) => t.id === id) ?? TRACKS[0];
 
+/** Track → Subject → Topic. JEE Maths and Chemistry become subjects of the jee track (#6). */
+export const SUBJECTS: Subject[] = [
+  { id: "software", track: "se", name: "Software Engineering", emoji: "💻" },
+  { id: "physics", track: "jee", name: "Physics", emoji: "⚛️" },
+];
+export const subjectById = (id: SubjectId) => SUBJECTS.find((s) => s.id === id);
+
 export const TOPICS: Topic[] = [
-  { id: "fundamentals", track: "se", name: "Programming", emoji: "🧠", blurb: "Concurrency, memory, data structures" },
-  { id: "backend", track: "se", name: "Backend", emoji: "🔌", blurb: "HTTP, APIs, auth, webhooks" },
-  { id: "databases", track: "se", name: "Databases", emoji: "🗄️", blurb: "Indexes, transactions, scaling data" },
-  { id: "system-design", track: "se", name: "System Design", emoji: "🏗️", blurb: "Caching, queues, distributed systems" },
-  { id: "infrastructure", track: "se", name: "Infrastructure", emoji: "☁️", blurb: "Containers, CI/CD, observability" },
-  { id: "practices", track: "se", name: "Eng Practices", emoji: "🛠️", blurb: "Git, testing, code quality" },
-  { id: "electrostatics", track: "jee", name: "Electrostatics", emoji: "⚡", blurb: "Charges, fields, Gauss, capacitors" },
-  { id: "current-electricity", track: "jee", name: "Current Electricity", emoji: "🔋", blurb: "Drift, Ohm, Kirchhoff, bridges" },
-  { id: "magnetism", track: "jee", name: "Magnetism & EMI", emoji: "🧲", blurb: "Lorentz force, Faraday, Lenz" },
-  { id: "optics", track: "jee", name: "Optics", emoji: "🔦", blurb: "Refraction, TIR, lenses" },
+  { id: "fundamentals", track: "se", subject: "software", name: "Programming", emoji: "🧠", blurb: "Concurrency, memory, data structures" },
+  { id: "backend", track: "se", subject: "software", name: "Backend", emoji: "🔌", blurb: "HTTP, APIs, auth, webhooks" },
+  { id: "databases", track: "se", subject: "software", name: "Databases", emoji: "🗄️", blurb: "Indexes, transactions, scaling data" },
+  { id: "system-design", track: "se", subject: "software", name: "System Design", emoji: "🏗️", blurb: "Caching, queues, distributed systems" },
+  { id: "infrastructure", track: "se", subject: "software", name: "Infrastructure", emoji: "☁️", blurb: "Containers, CI/CD, observability" },
+  { id: "practices", track: "se", subject: "software", name: "Eng Practices", emoji: "🛠️", blurb: "Git, testing, code quality" },
+  { id: "electrostatics", track: "jee", subject: "physics", name: "Electrostatics", emoji: "⚡", blurb: "Charges, fields, Gauss, capacitors" },
+  { id: "current-electricity", track: "jee", subject: "physics", name: "Current Electricity", emoji: "🔋", blurb: "Drift, Ohm, Kirchhoff, bridges" },
+  { id: "magnetism", track: "jee", subject: "physics", name: "Magnetism & EMI", emoji: "🧲", blurb: "Lorentz force, Faraday, Lenz" },
+  { id: "optics", track: "jee", subject: "physics", name: "Optics", emoji: "🔦", blurb: "Refraction, TIR, lenses" },
 ];
 
 export const topicById = (id: string) => TOPICS.find((t) => t.id === id);
@@ -60,7 +67,8 @@ export const PATHS: LearningPath[] = [
     name: "System Design 101",
     topic: "system-design",
     description: "From a single server to a distributed system, one step at a time.",
-    conceptIds: [
+    creatorId: "learnagram",
+    postIds: [
       "http-basics",
       "horizontal-scaling",
       "load-balancing",
@@ -79,27 +87,31 @@ export const PATHS: LearningPath[] = [
     name: "Database Essentials",
     topic: "databases",
     description: "What every backend engineer should know about the database under their app.",
-    conceptIds: ["db-index", "n-plus-one", "acid", "isolation-levels", "db-replication", "sharding"],
+    creatorId: "learnagram",
+    postIds: ["db-index", "n-plus-one", "acid", "isolation-levels", "db-replication", "sharding"],
   },
   {
     id: "api-design",
     name: "Building Good APIs",
     topic: "backend",
     description: "HTTP, REST and the details that make APIs safe to call.",
-    conceptIds: ["http-basics", "http-status-codes", "rest", "idempotency", "authn-vs-authz", "webhooks", "rate-limiting"],
+    creatorId: "learnagram",
+    postIds: ["http-basics", "http-status-codes", "rest", "idempotency", "authn-vs-authz", "webhooks", "rate-limiting"],
   },
   {
     id: "jee-electrostatics",
     name: "Electrostatics in 4 posts",
     topic: "electrostatics",
     description: "Coulomb's law to capacitors: the ideas behind most JEE electrostatics questions.",
-    conceptIds: ["coulombs-law", "electric-field-lines", "gauss-law", "parallel-plate-capacitor"],
+    creatorId: "learnagram",
+    postIds: ["coulombs-law", "electric-field-lines", "gauss-law", "parallel-plate-capacitor"],
   },
   {
     id: "jee-circuits",
     name: "Circuits toolkit",
     topic: "current-electricity",
     description: "Drift velocity, Kirchhoff's rules and the Wheatstone bridge.",
-    conceptIds: ["drift-velocity", "kirchhoffs-laws", "wheatstone-bridge"],
+    creatorId: "learnagram",
+    postIds: ["drift-velocity", "kirchhoffs-laws", "wheatstone-bridge"],
   },
 ];

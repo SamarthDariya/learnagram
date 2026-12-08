@@ -1,5 +1,5 @@
 import { PATHS, topicById, trackOfTopic } from "@/content/topics";
-import type { Concept, Difficulty, TopicId, TrackId } from "@/content/types";
+import type { Difficulty, PostView, TopicId, TrackId } from "@/content/types";
 import type { UserState } from "./state";
 
 /**
@@ -12,10 +12,11 @@ export type FeedMode =
   | { kind: "discover" }
   | { kind: "topic"; topic: TopicId }
   | { kind: "path"; pathId: string }
-  | { kind: "single"; conceptId: string };
+  /** one post, by post id */
+  | { kind: "single"; postId: string };
 
 export interface FeedItem {
-  concept: Concept;
+  post: PostView;
   /** true when this card is a spaced-repetition review */
   review: boolean;
 }
@@ -40,11 +41,11 @@ export interface FeedInput {
   track: TrackId;
   level: Difficulty;
   interests: TopicId[];
-  /** posts the user has seen */
+  /** concepts the user has seen */
   seen: string[];
-  /** posts marked "I know this" */
+  /** concepts marked "I know this" */
   known: string[];
-  /** posts with a review due now */
+  /** concepts with a review due now */
   due: string[];
 }
 
@@ -65,20 +66,24 @@ export function feedInputFrom(state: UserState, now = Date.now()): FeedInput {
  * V1 sequencing (PRD §13 "initial algorithm"):
  *  level + topic + difficulty + previously seen + known + due reviews.
  */
-export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: Concept[]): FeedItem[] {
+/**
+ * Orders posts; progress, reviews and "I know this" are per concept (post.conceptId).
+ * `all` should hold one post per concept for discover/topic feeds (the server passes that).
+ */
+export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: PostView[]): FeedItem[] {
   const byId = new Map(all.map((c) => [c.id, c]));
   if (mode.kind === "single") {
-    const c = byId.get(mode.conceptId);
-    return c ? [{ concept: c, review: false }] : [];
+    const c = byId.get(mode.postId);
+    return c ? [{ post: c, review: false }] : [];
   }
 
   if (mode.kind === "path") {
     const path = PATHS.find((p) => p.id === mode.pathId);
     if (!path) return [];
-    return path.conceptIds
+    return path.postIds
       .map((id) => byId.get(id))
-      .filter((c): c is Concept => !!c)
-      .map((concept) => ({ concept, review: false }));
+      .filter((c): c is PostView => !!c)
+      .map((post) => ({ post, review: false }));
   }
 
   const known = new Set(input.known);
@@ -89,22 +94,22 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: C
   if (mode.kind === "topic") pool = all.filter((c) => c.topic === mode.topic);
 
   // Spaced repetition: concepts with a quick-check that are due come back.
-  const reviews = pool.filter((c) => c.question && due.has(c.id));
+  const reviews = pool.filter((c) => c.question && due.has(c.conceptId));
   const reviewIds = new Set(reviews.map((c) => c.id));
 
-  const unseen = pool.filter((c) => !seen.has(c.id) && !known.has(c.id));
+  const unseen = pool.filter((c) => !seen.has(c.conceptId) && !known.has(c.conceptId));
   // Prefer concepts at or slightly above the user's level, then the rest.
   const atLevel = unseen.filter((c) => c.difficulty <= input.level + 1);
   const aboveLevel = unseen.filter((c) => c.difficulty > input.level + 1);
 
   // Closest to the user's level first; within that, chosen interests first (discover only).
   const interests = new Set(mode.kind === "discover" ? input.interests : []);
-  const rank = (c: Concept) => Math.abs(c.difficulty - input.level) * 2 + (interests.has(c.topic) ? 0 : 1);
+  const rank = (c: PostView) => Math.abs(c.difficulty - input.level) * 2 + (interests.has(c.topic) ? 0 : 1);
   const fresh = [...shuffle(atLevel, seed).sort((a, b) => rank(a) - rank(b)), ...shuffle(aboveLevel, seed)];
 
   // Already-seen, not-known, not-due concepts go last so the feed never dead-ends.
   const seenAgain = shuffle(
-    pool.filter((c) => seen.has(c.id) && !known.has(c.id) && !reviewIds.has(c.id)),
+    pool.filter((c) => seen.has(c.conceptId) && !known.has(c.conceptId) && !reviewIds.has(c.id)),
     seed + 1,
   );
 
@@ -113,16 +118,16 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: C
   const r = shuffle(reviews, seed + 2);
   let fi = 0;
   while (fi < fresh.length || r.length) {
-    for (let k = 0; k < 3 && fi < fresh.length; k++) out.push({ concept: fresh[fi++], review: false });
+    for (let k = 0; k < 3 && fi < fresh.length; k++) out.push({ post: fresh[fi++], review: false });
     const next = r.shift();
-    if (next) out.push({ concept: next, review: true });
+    if (next) out.push({ post: next, review: true });
   }
-  for (const c of seenAgain) out.push({ concept: c, review: false });
+  for (const c of seenAgain) out.push({ post: c, review: false });
   return out;
 }
 
 /** Header title. A single post's title comes from the post itself once it has loaded. */
-export function feedTitle(mode: FeedMode, first?: Concept) {
+export function feedTitle(mode: FeedMode, first?: PostView) {
   if (mode.kind === "discover") return "For you";
   if (mode.kind === "path") return PATHS.find((p) => p.id === mode.pathId)?.name ?? "Path";
   if (mode.kind === "single") return first?.title ?? "";

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Concept } from "@/content/types";
+import type { PostView } from "@/content/types";
 import { buildSlides } from "./slides";
 
-const base: Concept = {
+const base: PostView = {
   id: "x",
+  conceptId: "x",
+  version: 1,
+  creator: { id: "learnagram", handle: "learnagram", name: "LearnAgram", kind: "official", verified: true },
   title: "X",
   topic: "backend",
   difficulty: 1,
@@ -12,7 +15,7 @@ const base: Concept = {
   example: { kind: "text", content: "…" },
   takeaway: "!",
 };
-const kinds = (c: Concept, review = false) => buildSlides(c, review).map((s) => s.kind);
+const kinds = (c: PostView, review = false) => buildSlides(c, review).map((s) => s.kind);
 const question = { prompt: "?", options: ["a", "b"], answer: 0, why: "." };
 
 describe("buildSlides", () => {

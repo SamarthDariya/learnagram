@@ -30,7 +30,7 @@ export function parseMode(v: unknown): FeedMode | null {
     case "path":
       return isId(v.pathId) && isPath(v.pathId) ? { kind: "path", pathId: v.pathId } : null;
     case "single":
-      return isId(v.conceptId) ? { kind: "single", conceptId: v.conceptId } : null;
+      return isId(v.postId) ? { kind: "single", postId: v.postId } : null;
     default:
       return null;
   }

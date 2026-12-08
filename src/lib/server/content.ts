@@ -1,63 +1,100 @@
 import "server-only";
-import { CONCEPTS, CREATORS, OFFICIAL_CREATOR_ID, POSTS } from "@/content/catalog";
+import * as seed from "@/content/catalog";
 import { PATHS, TOPICS, topicById, trackOfTopic } from "@/content/topics";
-import type { Concept, CreatorCard, Post, PostFormat, PostView, TopicId, TrackId } from "@/content/types";
+import type { Concept, CreatorCard, FormatCard, Post, PostTemplate, PostView, TopicId, TrackId } from "@/content/types";
+import { getDb, isDbConfigured } from "@/db";
 import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "@/lib/feed";
+import { loadCatalog, type Catalog } from "./contentStore";
 
 /**
- * The only place the app reads content. Today it comes from the files in src/content
- * (via catalog.ts); when content moves to Postgres (#11) only this module changes.
+ * The only place the app reads content. Posts live in Postgres (written by the Creator Studio
+ * and bulk import); without a database (local dev, tests) the seed files are used instead.
  * The phone fetches through /api/content/*, so content never ships in the page's JavaScript.
  * Only published posts are ever served.
  */
 
-const CONCEPT_BY_ID = new Map(CONCEPTS.map((c) => [c.id, c]));
-const CREATOR_BY_ID = new Map(CREATORS.map((c) => [c.id, c]));
-const PUBLISHED = POSTS.filter((p) => p.status === "published");
+/** How long a loaded catalog is reused. A publish shows up within this (plus the CDN's cache). */
+const CACHE_MS = 30_000;
+
+export const seedCatalog = (): Catalog => ({ creators: seed.CREATORS, templates: seed.TEMPLATES, concepts: seed.CONCEPTS, posts: seed.POSTS });
+
+export interface ContentIndex {
+  views: PostView[];
+  byId: Map<string, PostView>;
+  /** one post per concept, for the feed and counts */
+  main: PostView[];
+  mainByConcept: Map<string, PostView>;
+  concepts: Concept[];
+  conceptById: Map<string, Concept>;
+  templates: PostTemplate[];
+}
 
 /**
- * The post shown for each concept when one is linked ("Learn next") or the feed needs one:
- * LearnAgram's own post if there is one, otherwise the first published post.
+ * Joins published posts with their concept, creator and format. Linked concepts become the post
+ * shown for them: the official LearnAgram post if there is one, otherwise the first published one.
  */
-const MAIN_POST = new Map<string, Post>();
-for (const p of PUBLISHED) {
-  const current = MAIN_POST.get(p.conceptId);
-  if (!current || (p.creatorId === OFFICIAL_CREATOR_ID && current.creatorId !== OFFICIAL_CREATOR_ID)) MAIN_POST.set(p.conceptId, p);
-}
+export function indexCatalog(c: Catalog): ContentIndex {
+  const conceptById = new Map(c.concepts.map((x) => [x.id, x]));
+  const creatorById = new Map(c.creators.map((x) => [x.id, x]));
+  const templateById = new Map(c.templates.map((x) => [x.id, x]));
+  const published = c.posts.filter((p) => p.status === "published" && conceptById.has(p.conceptId) && creatorById.has(p.creatorId) && templateById.has(p.templateId));
 
-const card = (id: string): CreatorCard => {
-  const c = CREATOR_BY_ID.get(id);
-  if (!c) throw new Error(`unknown creator ${id}`);
-  const { handle, name, kind, verified, avatar } = c;
-  return { id, handle, name, kind, verified, avatar };
-};
-
-const linkedPosts = (conceptIds?: string[]) => {
-  const ids = (conceptIds ?? []).map((id) => MAIN_POST.get(id)?.id).filter((id): id is string => !!id);
-  return ids.length ? ids : undefined;
-};
-
-function view(p: Post, concept: Concept): PostView {
-  // status is internal: only published posts get here
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { status, creatorId, ...body } = p;
-  return {
-    ...body,
-    title: concept.title,
-    topic: concept.topic,
-    creator: card(creatorId),
-    prerequisites: linkedPosts(concept.prerequisites),
-    related: linkedPosts(concept.related),
+  const mainPost = new Map<string, Post>();
+  for (const p of published) {
+    const cur = mainPost.get(p.conceptId);
+    const official = (x: Post) => creatorById.get(x.creatorId)?.kind === "official";
+    if (!cur || (official(p) && !official(cur))) mainPost.set(p.conceptId, p);
+  }
+  const links = (ids?: string[]) => {
+    const out = (ids ?? []).map((id) => mainPost.get(id)?.id).filter((id): id is string => !!id);
+    return out.length ? out : undefined;
   };
+
+  const views: PostView[] = published.map((p) => {
+    const concept = conceptById.get(p.conceptId)!;
+    const { handle, name, kind, verified, avatar } = creatorById.get(p.creatorId)!;
+    const { id, plural, emoji, coverHint } = templateById.get(p.templateId)!;
+    const creator: CreatorCard = { id: p.creatorId, handle, name, kind, verified, avatar };
+    const format: FormatCard = { id, name: templateById.get(p.templateId)!.name, plural, emoji, coverHint };
+    // status/creatorId/templateId are internal
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { status, creatorId, templateId, ...body } = p;
+    return { ...body, format, title: concept.title, topic: concept.topic, creator, prerequisites: links(concept.prerequisites), related: links(concept.related) };
+  });
+  const byId = new Map(views.map((v) => [v.id, v]));
+  const main = views.filter((v) => mainPost.get(v.conceptId)?.id === v.id);
+  return { views, byId, main, mainByConcept: new Map(main.map((v) => [v.conceptId, v])), concepts: c.concepts, conceptById, templates: c.templates };
 }
 
-const VIEWS: PostView[] = PUBLISHED.flatMap((p) => {
-  const c = CONCEPT_BY_ID.get(p.conceptId);
-  return c ? [view(p, c)] : [];
-});
-const VIEW_BY_ID = new Map(VIEWS.map((v) => [v.id, v]));
-/** one post per concept, for the feed and counts */
-const MAIN_VIEWS = VIEWS.filter((v) => MAIN_POST.get(v.conceptId)?.id === v.id);
+const RETRY_MS = 5_000;
+const cache = globalThis as unknown as { __content?: { at: number; index: Promise<ContentIndex> } };
+
+/** The current content, from Postgres (cached briefly) or the seed files. */
+export function contentIndex(): Promise<ContentIndex> {
+  const hit = cache.__content;
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.index;
+  const fromSeed = () => indexCatalog(seedCatalog());
+  const index = isDbConfigured()
+    ? loadCatalog(getDb()).then(
+        (c) => indexCatalog(c.posts.length ? c : seedCatalog()),
+        (err) => {
+          // e.g. a preview build before its migration has run on the shared database:
+          // serve the content files, and try the database again soon
+          console.error("content: database load failed, serving the content files", err);
+          const at = Date.now() - CACHE_MS + RETRY_MS;
+          if (cache.__content?.index === index) cache.__content = { at, index };
+          return fromSeed();
+        },
+      )
+    : Promise.resolve(fromSeed());
+  cache.__content = { at: Date.now(), index };
+  return index;
+}
+
+/** Called after a publish so this server instance shows it straight away. */
+export const forgetContent = () => {
+  cache.__content = undefined;
+};
 
 /** Posts per feed page. Paths are short and always come whole. */
 export const PAGE_SIZE = 10;
@@ -65,8 +102,8 @@ const MAX_PAGE = 30;
 export const MAX_POSTS_PER_REQUEST = 50;
 const MAX_SEARCH_RESULTS = 30;
 
-export function getPosts(ids: string[]): PostView[] {
-  return ids.map((id) => VIEW_BY_ID.get(id)).filter((v): v is PostView => !!v);
+export function getPosts(ix: ContentIndex, ids: string[]): PostView[] {
+  return ids.map((id) => ix.byId.get(id)).filter((v): v is PostView => !!v);
 }
 
 export interface FeedPage {
@@ -81,9 +118,9 @@ export interface FeedPage {
  * One page of the feed. The phone sends the same input and seed for every page of
  * a feed (a snapshot taken when the feed started), so pages line up without repeats.
  */
-export function feedPage(mode: FeedMode, input: FeedInput, seed: number, offset: number, limit = PAGE_SIZE): FeedPage {
+export function feedPage(ix: ContentIndex, mode: FeedMode, input: FeedInput, seed: number, offset: number, limit = PAGE_SIZE): FeedPage {
   // Paths and single posts name posts directly; other feeds show one post per concept.
-  const pool = mode.kind === "path" || mode.kind === "single" ? VIEWS : MAIN_VIEWS;
+  const pool = mode.kind === "path" || mode.kind === "single" ? ix.views : ix.main;
   const all = buildFeed(mode, input, seed, pool);
   const size = mode.kind === "path" ? all.length : Math.min(Math.max(1, limit), MAX_PAGE);
   const items = all.slice(offset, offset + size);
@@ -100,11 +137,12 @@ export interface SearchHit {
   hook: string;
 }
 
-export function search(track: TrackId, q: string): SearchHit[] {
+export function search(ix: ContentIndex, track: TrackId, q: string): SearchHit[] {
   const term = q.trim().toLowerCase().slice(0, 100);
   if (!term) return [];
-  return MAIN_VIEWS.filter((v) => trackOfTopic(v.topic) === track)
-    .filter((v) => [v.title, v.hook, v.explanation, topicById(v.topic)?.name ?? ""].some((s) => s.toLowerCase().includes(term)))
+  return ix.main
+    .filter((v) => trackOfTopic(v.topic) === track)
+    .filter((v) => [v.title, v.hook, v.summary, topicById(v.topic)?.name ?? ""].some((s) => s.toLowerCase().includes(term)))
     .sort((a, b) => Number(!a.title.toLowerCase().includes(term)) - Number(!b.title.toLowerCase().includes(term)))
     .slice(0, MAX_SEARCH_RESULTS)
     .map(({ id, title, topic, hook }) => ({ id, title, topic, hook }));
@@ -116,36 +154,40 @@ export interface Summary {
   topics: Partial<Record<TopicId, { total: number; done: number }>>;
   /** posts per path, and how many of their concepts the user has seen */
   paths: Record<string, { total: number; done: number }>;
-  /** posts per format in this track (for Explore's format row) */
-  formats: Partial<Record<PostFormat, number>>;
+  /** formats in this track with their post counts: stories first (most posts first), plain concepts last */
+  formats: (FormatCard & { count: number })[];
   /** reviews due now in this track */
   due: number;
 }
 
-export function summary(track: TrackId, seen: string[], due: string[]): Summary {
+export function summary(ix: ContentIndex, track: TrackId, seen: string[], due: string[]): Summary {
   const seenSet = new Set(seen);
   const topics: Summary["topics"] = {};
   for (const t of TOPICS) if (t.track === track) topics[t.id] = { total: 0, done: 0 };
-  for (const c of CONCEPTS) {
+  for (const c of ix.concepts) {
     const t = topics[c.topic];
-    if (!t) continue;
+    if (!t || !ix.mainByConcept.has(c.id)) continue;
     t.total++;
     if (seenSet.has(c.id)) t.done++;
   }
   const paths: Summary["paths"] = {};
   for (const p of PATHS) {
     if (trackOfTopic(p.topic) !== track) continue;
-    const concepts = getPosts(p.postIds).map((v) => v.conceptId);
-    paths[p.id] = { total: concepts.length, done: concepts.filter((id) => seenSet.has(id)).length };
+    const ids = getPosts(ix, p.postIds).map((v) => v.conceptId);
+    paths[p.id] = { total: ids.length, done: ids.filter((id) => seenSet.has(id)).length };
+  }
+  const formats = new Map<string, FormatCard & { count: number }>();
+  for (const v of ix.main) {
+    if (trackOfTopic(v.topic) !== track) continue;
+    const f = formats.get(v.format.id) ?? { ...v.format, count: 0 };
+    f.count++;
+    formats.set(v.format.id, f);
   }
   const dueCount = due.filter((id) => {
-    const v = MAIN_POST.get(id);
-    const c = CONCEPT_BY_ID.get(id);
-    return v?.question && c && trackOfTopic(c.topic) === track;
+    const v = ix.mainByConcept.get(id);
+    return v?.question && trackOfTopic(v.topic) === track;
   }).length;
-  const formats: Summary["formats"] = {};
-  for (const v of MAIN_VIEWS) if (trackOfTopic(v.topic) === track) formats[v.format] = (formats[v.format] ?? 0) + 1;
-  return { topics, paths, formats, due: dueCount };
+  return { topics, paths, formats: [...formats.values()].sort((a, b) => Number(a.id === "concept") - Number(b.id === "concept") || b.count - a.count), due: dueCount };
 }
 
 /** Path ids are checked against the list the phone also has. */

@@ -1,6 +1,5 @@
 import { PATHS, topicById, trackOfTopic } from "@/content/topics";
-import type { Difficulty, PostFormat, PostView, TopicId, TrackId } from "@/content/types";
-import { FORMAT_LABEL } from "./slides";
+import type { Difficulty, PostView, TopicId, TrackId } from "@/content/types";
 import type { UserState } from "./state";
 
 /**
@@ -13,7 +12,7 @@ export type FeedMode =
   | { kind: "discover" }
   | { kind: "topic"; topic: TopicId }
   /** one format (incidents, case studies, …) within the user's track */
-  | { kind: "format"; format: PostFormat }
+  | { kind: "format"; format: string }
   | { kind: "path"; pathId: string }
   /** one post, by post id */
   | { kind: "single"; postId: string };
@@ -95,7 +94,7 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
   // "For you" shows only the user's track; a chosen topic shows that topic.
   let pool = all.filter((c) => trackOfTopic(c.topic) === input.track);
   if (mode.kind === "topic") pool = all.filter((c) => c.topic === mode.topic);
-  if (mode.kind === "format") pool = pool.filter((c) => c.format === mode.format);
+  if (mode.kind === "format") pool = pool.filter((c) => c.format.id === mode.format);
 
   // Spaced repetition: concepts with a quick-check that are due come back.
   const reviews = pool.filter((c) => c.question && due.has(c.conceptId));
@@ -140,10 +139,10 @@ export function mixFormats(items: FeedItem[]): FeedItem[] {
   const rest = [...items];
   const out: FeedItem[] = [];
   while (rest.length) {
-    const prev = out[out.length - 1]?.post.format;
+    const prev = out[out.length - 1]?.post.format.id;
     let i = 0;
-    if (prev && prev !== "concept" && rest[0].post.format === prev) {
-      const j = rest.findIndex((it) => it.post.format !== prev);
+    if (prev && prev !== "concept" && rest[0].post.format.id === prev) {
+      const j = rest.findIndex((it) => it.post.format.id !== prev);
       if (j !== -1) i = j;
     }
     out.push(rest.splice(i, 1)[0]);
@@ -154,7 +153,7 @@ export function mixFormats(items: FeedItem[]): FeedItem[] {
 /** Header title. A single post's title comes from the post itself once it has loaded. */
 export function feedTitle(mode: FeedMode, first?: PostView) {
   if (mode.kind === "discover") return "For you";
-  if (mode.kind === "format") return `${FORMAT_LABEL[mode.format].emoji} ${FORMAT_LABEL[mode.format].plural}`;
+  if (mode.kind === "format") return first ? `${first.format.emoji} ${first.format.plural}` : "";
   if (mode.kind === "path") return PATHS.find((p) => p.id === mode.pathId)?.name ?? "Path";
   if (mode.kind === "single") return first?.title ?? "";
   return topicById(mode.topic)?.name ?? mode.topic;

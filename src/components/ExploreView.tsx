@@ -2,15 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { PATHS, topicById, topicsIn, trackOfTopic } from "@/content/topics";
-import type { PostFormat, TopicId } from "@/content/types";
+import type { TopicId } from "@/content/types";
 import { searchPosts, type SearchHit } from "@/lib/content";
-import { FORMAT_LABEL } from "@/lib/slides";
 import { useStore } from "@/lib/store";
 import { SearchIcon } from "./icons";
 import { useSummary } from "./useSummary";
 import { TOPIC_COLOR } from "./topicStyle";
 
-const FORMATS: PostFormat[] = ["incident", "case-study", "spot-the-bug", "versus", "concept"];
 
 /** wait this long after the last keystroke before searching */
 const SEARCH_DELAY_MS = 250;
@@ -25,7 +23,7 @@ export function ExploreView({
   active: boolean;
   onTopic: (t: TopicId) => void;
   onPath: (id: string) => void;
-  onFormat: (f: PostFormat) => void;
+  onFormat: (formatId: string) => void;
   onOpenConcept: (id: string) => void;
 }) {
   const { state } = useStore();
@@ -84,17 +82,17 @@ export function ExploreView({
         ) : (
           <>
             {/* story formats, shown once the track has any */}
-            {summary && Object.keys(summary.formats ?? {}).some((f) => f !== "concept") && (
+            {summary?.formats?.some((f) => f.id !== "concept") && (
               <div className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4">
-                {FORMATS.filter((f) => summary.formats?.[f]).map((f) => (
+                {summary.formats.map((f) => (
                   <button
-                    key={f}
-                    onClick={() => onFormat(f)}
+                    key={f.id}
+                    onClick={() => onFormat(f.id)}
                     className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-sm hover:border-accent"
                   >
-                    <span>{FORMAT_LABEL[f].emoji}</span>
-                    <span className="font-medium">{FORMAT_LABEL[f].plural}</span>
-                    <span className="text-xs text-muted tabular-nums">{summary.formats[f]}</span>
+                    <span>{f.emoji}</span>
+                    <span className="font-medium">{f.plural}</span>
+                    <span className="text-xs text-muted tabular-nums">{f.count}</span>
                   </button>
                 ))}
               </div>

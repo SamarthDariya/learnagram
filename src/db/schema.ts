@@ -12,6 +12,7 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 import type { AdapterAccountType } from "next-auth/adapters";
+import type { Block, Post, PostStatus, QuickCheck, Source, TemplateSlot } from "@/content/types";
 
 /*
  * Schema changes go through Drizzle migrations only (`npm run db:generate`).
@@ -177,4 +178,97 @@ export const rateLimits = pgTable(
     count: integer("count").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
+);
+
+// ─────────────── Content (#11) ───────────────
+// Posts live here, not in code: the Creator Studio and bulk import write them, and the app
+// reads them through src/lib/server/content.ts. Shapes match src/content/types.ts.
+
+export const creators = pgTable("creators", {
+  id: text("id").primaryKey(),
+  handle: text("handle").notNull().unique(),
+  name: text("name").notNull(),
+  bio: text("bio").notNull().default(""),
+  /** official = the LearnAgram team */
+  kind: text("kind").$type<"official" | "creator">().notNull(),
+  verified: boolean("verified").notNull().default(false),
+  avatarUrl: text("avatar_url"),
+  /** the account that manages this creator (creators come later, #12) */
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+});
+
+/** Post formats. Built-in ones are kept in step with src/content/templates.ts by the seed. */
+export const postTemplates = pgTable("post_templates", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  plural: text("plural").notNull(),
+  emoji: text("emoji").notNull(),
+  coverHint: text("cover_hint").notNull(),
+  slots: jsonb("slots").$type<TemplateSlot[]>().notNull(),
+  requiresSource: boolean("requires_source").notNull().default(false),
+  builtIn: boolean("built_in").notNull().default(false),
+  /** who made a custom format (later) */
+  creatorId: text("creator_id").references(() => creators.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+});
+
+export const concepts = pgTable("concepts", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  topic: text("topic").notNull(),
+  prerequisites: text("prerequisites").array().notNull().default([]),
+  related: text("related").array().notNull().default([]),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+});
+
+export const posts = pgTable(
+  "posts",
+  {
+    /** never changes once published: users' saves and progress refer to it */
+    id: text("id").primaryKey(),
+    conceptId: text("concept_id")
+      .notNull()
+      .references(() => concepts.id),
+    creatorId: text("creator_id")
+      .notNull()
+      .references(() => creators.id),
+    templateId: text("template_id")
+      .notNull()
+      .references(() => postTemplates.id),
+    status: text("status").$type<PostStatus>().notNull().default("draft"),
+    version: integer("version").notNull().default(1),
+    difficulty: smallint("difficulty").notNull(),
+    hook: text("hook").notNull(),
+    summary: text("summary").notNull(),
+    takeaway: text("takeaway").notNull(),
+    question: jsonb("question").$type<QuickCheck>(),
+    deeper: text("deeper"),
+    blocks: jsonb("blocks").$type<Block[]>().notNull(),
+    source: jsonb("source").$type<Source>(),
+    /** set by bulk import so re-importing a batch updates its drafts (#26) */
+    externalId: text("external_id").unique(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    publishedAt: timestamp("published_at", { mode: "date", withTimezone: true }),
+  },
+  (t) => [index("posts_status_idx").on(t.status), index("posts_concept_idx").on(t.conceptId), index("posts_creator_idx").on(t.creatorId)],
+);
+
+/** A snapshot of every published version, for history, restore and matching mistake reports. */
+export const postVersions = pgTable(
+  "post_versions",
+  {
+    postId: text("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    snapshot: jsonb("snapshot").$type<Post>().notNull(),
+    /** user who published it; null for the seed */
+    publishedBy: text("published_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.version] })],
 );

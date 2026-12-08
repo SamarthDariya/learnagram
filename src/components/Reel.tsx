@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Visual } from "@/content/types";
+import type { SceneId } from "@/content/types";
 import { DOUBLE_TAP_MS } from "@/lib/gestures";
 import { useScene } from "@/visuals/registry";
 
@@ -12,7 +12,7 @@ const STEP_MS = 3200;
  * "Video" made in code: plays a diagram step by step with captions while `active`.
  * Tap to pause or resume; tap again at the end to replay.
  */
-export function Reel({ visual, color, active }: { visual: Visual; color: string; active: boolean }) {
+export function Reel({ visual, color, active }: { visual: { scene: SceneId; steps: string[] }; color: string; active: boolean }) {
   // diagram code loads with the post; until then the captions still play
   const Scene = useScene(visual.scene)?.Scene;
   const last = visual.steps.length - 1;

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { summary } from "@/lib/server/content";
+import { contentIndex, summary } from "@/lib/server/content";
 import { idList, parseTrack } from "@/lib/server/contentInput";
 import { readJson } from "@/lib/server/readJson";
 
@@ -13,5 +13,5 @@ export async function POST(req: Request) {
   const v = body.value as { track?: unknown; seen?: unknown; due?: unknown } | null;
   const track = parseTrack(v?.track);
   if (!track) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
-  return NextResponse.json(summary(track, idList(v?.seen), idList(v?.due)));
+  return NextResponse.json(summary(await contentIndex(), track, idList(v?.seen), idList(v?.due)));
 }

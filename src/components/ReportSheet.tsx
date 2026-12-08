@@ -26,7 +26,7 @@ export function ReportSheet({
   open: boolean;
   onClose: () => void;
   post: Pick<PostView, "id" | "conceptId" | "version">;
-  /** which slide was showing, e.g. "explain" */
+  /** which slide was showing, e.g. "timeline" */
   slide: string;
   onSent: () => void;
 }) {

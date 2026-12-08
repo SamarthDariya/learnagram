@@ -19,6 +19,8 @@ export function ConceptDetail({ concept, onOpen }: { concept: PostView; onOpen: 
   const prereqs = links.filter((c) => prereqIds.includes(c.id));
   const related = links.filter((c) => !prereqIds.includes(c.id));
 
+  const lastCode = concept.blocks.findLast((b) => b.type === "code");
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
@@ -38,7 +40,7 @@ export function ConceptDetail({ concept, onOpen }: { concept: PostView; onOpen: 
         </button>
       </div>
 
-      <p className="text-[15px] leading-relaxed text-fg/90">{concept.explanation}</p>
+      <p className="text-[15px] leading-relaxed text-fg/90">{concept.summary}</p>
 
       {concept.deeper && (
         <div className="rounded-2xl bg-surface-2 p-4">
@@ -47,14 +49,10 @@ export function ConceptDetail({ concept, onOpen }: { concept: PostView; onOpen: 
         </div>
       )}
 
-      {concept.example && (
+      {/* the post's key blocks, compact: the last code (the fix or example), numbers, comparisons */}
+      {lastCode && (
         <pre className="no-scrollbar overflow-x-auto rounded-2xl border border-line bg-black/40 p-4 font-mono text-[12px] leading-relaxed">
-          {concept.example.content}
-        </pre>
-      )}
-      {concept.bug && (
-        <pre className="no-scrollbar overflow-x-auto rounded-2xl border border-line bg-black/40 p-4 font-mono text-[12px] leading-relaxed">
-          {concept.bug.fixed}
+          {lastCode.code}
         </pre>
       )}
 
@@ -62,47 +60,43 @@ export function ConceptDetail({ concept, onOpen }: { concept: PostView; onOpen: 
         💡 {concept.takeaway}
       </div>
 
-      {concept.caseStudy && (
-        <div className="grid grid-cols-2 gap-2">
-          {concept.caseStudy.numbers.map((n, i) => (
-            <div key={i} className="rounded-2xl bg-surface-2 p-3">
-              <p className="text-lg leading-tight font-extrabold" style={{ color }}>
-                {n.value}
-              </p>
-              <p className="mt-0.5 text-xs text-muted">{n.label}</p>
+      {concept.blocks.map((b, i) => {
+        if (b.type === "stats")
+          return (
+            <div key={i} className="grid grid-cols-2 gap-2">
+              {b.items.map((n, j) => (
+                <div key={j} className="rounded-2xl bg-surface-2 p-3">
+                  <p className="text-lg leading-tight font-extrabold" style={{ color }}>
+                    {n.value}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">{n.label}</p>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
-
-      {concept.versus && (
-        <div className="grid gap-2">
-          {[concept.versus.left, concept.versus.right].map((side, i) => (
-            <div key={i} className="rounded-2xl border-l-4 bg-surface-2 p-4" style={{ borderColor: i === 0 ? color : "var(--accent-2)" }}>
-              <p className="text-sm font-bold">{side.name}</p>
-              <ul className="mt-1 grid gap-0.5 text-[14px] text-fg/90">
-                {side.points.map((pt, j) => (
-                  <li key={j}>• {pt}</li>
-                ))}
-              </ul>
-              <p className="mt-2 text-[14px] text-muted">Pick it when {side.pickWhen}</p>
+          );
+        if (b.type === "compare" || b.type === "choice") {
+          const rows = b.type === "compare" ? b.sides.map((s) => ({ name: s.name, points: s.points })) : b.options.map((o) => ({ name: o.name, points: [o.text] }));
+          return (
+            <div key={i} className="grid gap-2">
+              {rows.map((side, j) => (
+                <div key={j} className="rounded-2xl border-l-4 bg-surface-2 p-4" style={{ borderColor: j === 0 ? color : "var(--accent-2)" }}>
+                  <p className="text-sm font-bold">{side.name}</p>
+                  <ul className="mt-1 grid gap-0.5 text-[14px] text-fg/90">
+                    {side.points.map((pt, k) => (
+                      <li key={k}>{b.type === "compare" ? `• ${pt}` : pt}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
-          ))}
-          <p className="text-[14px] text-fg/90">
-            <span className="font-semibold">The trap: </span>
-            {concept.versus.trap}
-          </p>
-        </div>
-      )}
+          );
+        }
+        return null;
+      })}
 
-      {(concept.incident ?? concept.caseStudy) && (
-        <a
-          href={(concept.incident ?? concept.caseStudy)!.source.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-sm text-muted underline underline-offset-2"
-        >
-          Source: {(concept.incident ?? concept.caseStudy)!.source.title} ↗
+      {concept.source && (
+        <a href={concept.source.url} target="_blank" rel="noopener noreferrer" className="text-sm text-muted underline underline-offset-2">
+          Source: {concept.source.title} ↗
         </a>
       )}
 

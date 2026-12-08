@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { feedPage } from "@/lib/server/content";
+import { contentIndex, feedPage } from "@/lib/server/content";
 import { parseFeedRequest } from "@/lib/server/contentInput";
 import { readJson } from "@/lib/server/readJson";
 
@@ -13,5 +13,5 @@ export async function POST(req: Request) {
   if ("error" in body) return body.error;
   const r = parseFeedRequest(body.value);
   if (!r) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
-  return NextResponse.json(feedPage(r.mode, r.input, r.seed, r.offset));
+  return NextResponse.json(feedPage(await contentIndex(), r.mode, r.input, r.seed, r.offset));
 }

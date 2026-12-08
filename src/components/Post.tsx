@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { levelLabel, topicById } from "@/content/topics";
-import type { MediaItem, PostView, Source } from "@/content/types";
+import type { PostView, Source } from "@/content/types";
 import { DOUBLE_TAP_MS } from "@/lib/gestures";
-import { buildSlides, FORMAT_LABEL, type Slide } from "@/lib/slides";
+import { buildSlides, slideName, type Slide } from "@/lib/slides";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { BookmarkIcon, CheckIcon, MoreIcon, PlusIcon, ShareIcon } from "./icons";
@@ -78,8 +78,8 @@ export function Post({
   useEffect(() => {
     if (!onScreen || seenSlides.current.has(slide)) return;
     seenSlides.current.add(slide);
-    if (slide > 0) track("slide_view", { conceptId: post.conceptId, props: { post: post.id, format: post.format, index: slide, kind: slides[slide].kind, of: slides.length } });
-  }, [onScreen, slide, slides, post.id, post.conceptId, post.format]);
+    if (slide > 0) track("slide_view", { conceptId: post.conceptId, props: { post: post.id, format: post.format.id, index: slide, kind: slideName(slides[slide]), of: slides.length } });
+  }, [onScreen, slide, slides, post.id, post.conceptId, post.format.id]);
 
   // Read the current slide once a swipe settles, not on every scroll event during it.
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -180,7 +180,7 @@ export function Post({
         open={reporting}
         onClose={() => setReporting(false)}
         post={post}
-        slide={slides[slide]?.kind ?? "cover"}
+        slide={slideName(slides[slide])}
         onSent={() => toast("Thanks! We'll check it.")}
       />
 
@@ -319,47 +319,69 @@ function SlideBody({
   onAnswer: (ok: boolean) => void;
 }) {
   const pad = "no-scrollbar flex h-full flex-col overflow-y-auto px-5 pt-5 pb-4";
-  switch (slide.kind) {
-    case "cover":
-      return (
-        <div className="flex h-full flex-col justify-between px-6 pt-8 pb-5">
-          <div>
-            {post.format !== "concept" && (
-              <span className="mb-2 inline-block rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wider uppercase" style={{ background: `${color}26`, color }}>
-                {FORMAT_LABEL[post.format].emoji} {FORMAT_LABEL[post.format].name}
-              </span>
-            )}
-            <p className="text-xs font-semibold tracking-widest uppercase" style={{ color }}>
-              {post.title}
-            </p>
-          </div>
-          <h2 className="text-[clamp(1.6rem,4.6dvh,2.4rem)] leading-[1.12] font-extrabold tracking-tight text-balance">{post.hook}</h2>
-          <div className="flex items-center justify-between gap-2 text-sm text-muted">
-            <span>
-              {review && post.question ? "Recall first, then review" : post.visual ? "▶ Animated diagram inside" : `${countLabel(post)}`}
+  if (slide.kind === "cover") {
+    const hasDiagram = post.blocks.some((b) => b.type === "diagram");
+    const hint =
+      review && post.question
+        ? "Recall first, then review"
+        : post.format.id !== "concept"
+          ? post.format.coverHint
+          : hasDiagram
+            ? "▶ Animated diagram inside"
+            : post.question
+              ? "Ends with a quick check"
+              : post.format.coverHint;
+    return (
+      <div className="flex h-full flex-col justify-between px-6 pt-8 pb-5">
+        <div>
+          {post.format.id !== "concept" && (
+            <span className="mb-2 inline-block rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wider uppercase" style={{ background: `${color}26`, color }}>
+              {post.format.emoji} {post.format.name}
             </span>
-            <span className={`font-medium ${firstPost ? "anim-nudge-x text-fg" : ""}`}>Swipe →</span>
-          </div>
+          )}
+          <p className="text-xs font-semibold tracking-widest uppercase" style={{ color }}>
+            {post.title}
+          </p>
+        </div>
+        <h2 className="text-[clamp(1.6rem,4.6dvh,2.4rem)] leading-[1.12] font-extrabold tracking-tight text-balance">{post.hook}</h2>
+        <div className="flex items-center justify-between gap-2 text-sm text-muted">
+          <span>{hint}</span>
+          <span className={`font-medium ${firstPost ? "anim-nudge-x text-fg" : ""}`}>Swipe →</span>
+        </div>
+      </div>
+    );
+  }
+  if (slide.kind === "quiz") {
+    return (
+      <div className={pad}>
+        <SlideLabel color={color}>{review ? "Do you remember?" : "Quick check"}</SlideLabel>
+        <div className="my-auto">{post.question && <QuickCheck q={post.question} startOpen onAnswer={onAnswer} />}</div>
+      </div>
+    );
+  }
+  const b = slide.block;
+  switch (b.type) {
+    case "diagram":
+      return (
+        <div className="h-full px-3 pt-11 pb-4">
+          <Reel visual={b} color={color} active={active} />
         </div>
       );
-    case "reel":
-      return <div className="h-full px-3 pt-11 pb-4">{post.visual && <Reel visual={post.visual} color={color} active={active} />}</div>;
-    case "media":
-      return <MediaSlide item={slide.item} active={active} />;
-    case "explain":
+    case "image":
       return (
-        <div className={pad}>
-          <SlideLabel color={color}>{post.format === "incident" ? "In short" : "How it works"}</SlideLabel>
-          <p className="my-auto text-[17px] leading-relaxed text-fg/95">{post.explanation}</p>
-        </div>
+        <figure className="relative h-full w-full">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={b.src} alt={b.alt} className="h-full w-full object-cover" loading="lazy" />
+          {b.caption && <figcaption className="absolute inset-x-0 bottom-0 bg-black/55 px-4 py-3 text-sm text-white">{b.caption}</figcaption>}
+        </figure>
       );
-    case "example":
+    case "video":
+      return <VideoSlide src={b.src} alt={b.alt} poster={b.poster} active={active} />;
+    case "summary":
       return (
         <div className={pad}>
-          <SlideLabel color={color}>Example</SlideLabel>
-          <pre className="no-scrollbar my-auto overflow-x-auto rounded-2xl border border-line bg-black/45 p-4 font-mono text-[12.5px] leading-relaxed text-fg/90">
-            {post.example?.content}
-          </pre>
+          <SlideLabel color={color}>{b.label}</SlideLabel>
+          <p className="my-auto text-[17px] leading-relaxed text-fg/95">{post.summary}</p>
         </div>
       );
     case "takeaway":
@@ -375,17 +397,17 @@ function SlideBody({
     case "text":
       return (
         <div className={pad}>
-          <SlideLabel color={color}>{slide.label}</SlideLabel>
-          <p className="my-auto text-[17px] leading-relaxed text-fg/95">{slide.body}</p>
-          {slide.source && <SourceLink source={slide.source} />}
+          <SlideLabel color={color}>{b.label}</SlideLabel>
+          <p className="my-auto text-[17px] leading-relaxed text-fg/95">{b.body}</p>
+          {b.showSource && post.source && <SourceLink source={post.source} />}
         </div>
       );
     case "list":
       return (
         <div className={pad}>
-          <SlideLabel color={color}>{slide.label}</SlideLabel>
+          <SlideLabel color={color}>{b.label}</SlideLabel>
           <ul className="my-auto grid gap-3">
-            {slide.items.map((item, i) => (
+            {b.items.map((item, i) => (
               <li key={i} className="flex gap-3 text-[16px] leading-snug">
                 <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold" style={{ background: `${color}30`, color }}>
                   {i + 1}
@@ -394,19 +416,19 @@ function SlideBody({
               </li>
             ))}
           </ul>
-          {slide.source && <SourceLink source={slide.source} />}
+          {b.showSource && post.source && <SourceLink source={post.source} />}
         </div>
       );
     case "timeline":
       return (
         <div className={pad}>
-          <SlideLabel color={color}>{slide.label}</SlideLabel>
+          <SlideLabel color={color}>{b.label}</SlideLabel>
           <ol className="my-auto grid gap-0">
-            {slide.items.map((item, i) => (
+            {b.items.map((item, i) => (
               <li key={i} className="relative flex gap-3 pb-4 last:pb-0">
                 <div className="flex flex-col items-center">
                   <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
-                  {i < slide.items.length - 1 && <span className="mt-1 w-px flex-1 bg-line" />}
+                  {i < b.items.length - 1 && <span className="mt-1 w-px flex-1 bg-line" />}
                 </div>
                 <div>
                   <p className="text-xs font-semibold tabular-nums" style={{ color }}>
@@ -422,9 +444,9 @@ function SlideBody({
     case "stats":
       return (
         <div className={pad}>
-          <SlideLabel color={color}>{slide.label}</SlideLabel>
+          <SlideLabel color={color}>{b.label}</SlideLabel>
           <div className="my-auto grid grid-cols-2 gap-3">
-            {slide.items.map((item, i) => (
+            {b.items.map((item, i) => (
               <div key={i} className="rounded-2xl border border-line bg-surface-2 p-3">
                 <p className="text-[clamp(1.2rem,3.2dvh,1.6rem)] leading-tight font-extrabold" style={{ color }}>
                   {item.value}
@@ -438,29 +460,31 @@ function SlideBody({
     case "code":
       return (
         <div className={pad}>
-          <SlideLabel color={color}>{slide.label}</SlideLabel>
-          <pre className="no-scrollbar overflow-x-auto rounded-2xl border border-line bg-black/45 py-3 font-mono text-[12.5px] leading-relaxed text-fg/90" aria-label={`${slide.language} code`}>
-            {slide.code.split("\n").map((line, i) => {
-              const hot = slide.highlight?.includes(i + 1);
+          <SlideLabel color={color}>{b.label}</SlideLabel>
+          <pre
+            className={`no-scrollbar overflow-x-auto rounded-2xl border border-line bg-black/45 py-3 font-mono text-[12.5px] leading-relaxed text-fg/90 ${b.note ? "" : "my-auto"}`}
+            aria-label={b.language === "text" ? undefined : `${b.language} code`}
+          >
+            {b.code.split("\n").map((line, i) => {
+              const hot = b.highlight?.includes(i + 1);
               return (
-                <div key={i} className={`px-4 ${hot ? "bg-bad/20" : slide.highlight ? "opacity-60" : ""}`} style={hot ? { boxShadow: "inset 3px 0 0 var(--bad)" } : undefined}>
+                <div key={i} className={`px-4 ${hot ? "bg-bad/20" : b.highlight ? "opacity-60" : ""}`} style={hot ? { boxShadow: "inset 3px 0 0 var(--bad)" } : undefined}>
                   {line || " "}
                 </div>
               );
             })}
           </pre>
-          {slide.note && <p className="mt-4 text-[15px] leading-relaxed text-fg/90">{slide.note}</p>}
+          {b.note && <p className="mt-4 text-[15px] leading-relaxed text-fg/90">{b.note}</p>}
         </div>
       );
-    case "compare": {
-      const v = post.versus!;
+    case "compare":
       return (
         <div className={pad}>
-          <SlideLabel color={color}>Side by side</SlideLabel>
-          <div className="my-auto grid grid-cols-2 gap-3">
-            {[v.left, v.right].map((side, i) => (
+          <SlideLabel color={color}>{b.label}</SlideLabel>
+          <div className={`my-auto grid gap-3 ${b.sides.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+            {b.sides.map((side, i) => (
               <div key={i} className="rounded-2xl border border-line bg-surface-2 p-3">
-                <p className="mb-2 text-sm leading-tight font-bold" style={{ color: i === 0 ? color : "var(--accent-2)" }}>
+                <p className="mb-2 text-sm leading-tight font-bold" style={{ color: sideColor(i, color) }}>
                   {side.name}
                 </p>
                 <ul className="grid gap-1.5 text-[13px] leading-snug text-fg/90">
@@ -473,40 +497,24 @@ function SlideBody({
           </div>
         </div>
       );
-    }
-    case "pick": {
-      const v = post.versus!;
+    case "choice":
       return (
         <div className={pad}>
-          <SlideLabel color={color}>When to pick which</SlideLabel>
+          <SlideLabel color={color}>{b.label}</SlideLabel>
           <div className="my-auto grid gap-3">
-            {[v.left, v.right].map((side, i) => (
-              <div key={i} className="rounded-2xl border-l-4 bg-surface-2 p-4" style={{ borderColor: i === 0 ? color : "var(--accent-2)" }}>
-                <p className="text-sm font-bold">{side.name}</p>
-                <p className="mt-1 text-[15px] leading-snug text-fg/90">Pick it when {side.pickWhen}</p>
+            {b.options.map((opt, i) => (
+              <div key={i} className="rounded-2xl border-l-4 bg-surface-2 p-4" style={{ borderColor: sideColor(i, color) }}>
+                <p className="text-sm font-bold">{opt.name}</p>
+                <p className="mt-1 text-[15px] leading-snug text-fg/90">{opt.text}</p>
               </div>
             ))}
           </div>
         </div>
       );
-    }
-    case "quiz":
-      return (
-        <div className={pad}>
-          <SlideLabel color={color}>{review ? "Do you remember?" : "Quick check"}</SlideLabel>
-          <div className="my-auto">{post.question && <QuickCheck q={post.question} startOpen onAnswer={onAnswer} />}</div>
-        </div>
-      );
   }
 }
 
-const countLabel = (c: PostView) => {
-  if (c.format === "incident") return "A real outage, retold";
-  if (c.format === "case-study") return `How ${c.caseStudy?.company ?? "they"} did it`;
-  if (c.format === "spot-the-bug") return "Can you find it?";
-  if (c.format === "versus") return "Which would you pick?";
-  return c.question ? "Ends with a quick check" : "A 30-second read";
-};
+const sideColor = (i: number, color: string) => (i === 0 ? color : i === 1 ? "var(--accent-2)" : "var(--accent)");
 
 function SourceLink({ source }: { source: Source }) {
   return (
@@ -530,8 +538,8 @@ function SlideLabel({ color, children }: { color: string; children: React.ReactN
   );
 }
 
-/** Image or video slide from a file (creator content, later). Videos play muted only while on screen. */
-function MediaSlide({ item, active }: { item: MediaItem; active: boolean }) {
+/** A video slide from a file (creator uploads, #27). Plays muted only while on screen. */
+function VideoSlide({ src, alt, poster, active }: { src: string; alt: string; poster?: string; active: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = video.current;
@@ -539,9 +547,5 @@ function MediaSlide({ item, active }: { item: MediaItem; active: boolean }) {
     if (active) v.play().catch(() => {});
     else v.pause();
   }, [active]);
-  if (item.kind === "image") {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={item.src} alt={item.alt} className="h-full w-full object-cover" loading="lazy" />;
-  }
-  return <video ref={video} src={item.src} poster={item.poster} aria-label={item.alt} className="h-full w-full object-cover" muted loop playsInline preload="metadata" />;
+  return <video ref={video} src={src} poster={poster} aria-label={alt} className="h-full w-full object-cover" muted loop playsInline preload="metadata" />;
 }

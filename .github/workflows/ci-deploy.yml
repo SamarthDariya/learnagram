@@ -45,6 +45,8 @@ jobs:
       - run: npm run typecheck
       - name: Apply migrations to the CI database
         run: npm run db:migrate
+      - name: Seed content into the CI database (twice: must be idempotent)
+        run: npm run content:seed && npm run content:seed
       - name: Check migrations match the schema
         run: |
           npx drizzle-kit generate --name ci-check
@@ -113,6 +115,8 @@ jobs:
             echo "::warning::DATABASE_URL secret is not set, skipping migrations."
           else
             npm run db:migrate
+            # inserts missing content only; never overwrites Studio edits
+            npm run content:seed
           fi
       - run: npm install --global vercel@latest
         if: steps.check.outputs.ok == 'true'

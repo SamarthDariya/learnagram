@@ -17,21 +17,30 @@ Read this file before changing architecture, adding dependencies or adding infra
 - **Phase 3 (in progress):** Instagram-style posts. Each concept is a post you swipe sideways through (`src/lib/slides.ts`, `src/components/Post.tsx`).
   Visuals and "video" are drawn in code: SVG scenes in `src/visuals/scenes.tsx`, built from `src/visuals/kit.tsx`, played step by step by `Reel.tsx`.
   Diagram code is split per subject and loaded on demand through `src/visuals/registry.ts`; a new scene must be listed there.
-  Real image/video files (`Concept.media`) and creator `author`s are supported by the feed but come later with the creator platform.
+  Real image/video files (`image`/`video` blocks) are supported by the feed; uploads come with #27, creator posts with #12.
 - **Content model (#18):** Track → Subject → Topic is our subject list (`src/content/topics.ts`). A **concept** is one syllabus idea;
   a **post** is one creator's explanation of it; every post and path belongs to a **creator** (`src/content/catalog.ts`, types in `types.ts`).
   - Progress, reviews and "I know this" are per **concept** (`post.conceptId`); saves, shares and reports are per **post** (`post.id`).
-  - The content files are written as LearnAgram entries (concept + official post, same id); `catalog.ts` splits them.
+  - **Content lives in Postgres (#11):** tables `creators`, `post_templates`, `concepts`, `posts`, `post_versions`
+    (`src/lib/server/contentStore.ts`). The database is the source of truth; only published posts are served.
+  - The content files (`src/content/*.ts`) are the **seed**, written as LearnAgram entries (concept + official post, same id);
+    `catalog.ts` splits them and turns them into blocks. `npm run content:seed` (run by CI after `db:migrate`) inserts what's missing
+    and updates a post only when its file `version` is higher, so it never overwrites edits made in the Studio (#25).
+    Concepts and creators already in the database are never updated by the seed.
     Until creator posts exist (#12), every concept's LearnAgram post has the concept's id. Synced progress and bookmarks rely on this.
   - Posts have a `status` (only `published` is served) and a `version`: **bump `version` when fixing a published post**, so
-    mistake reports show whether they were about the old text.
+    mistake reports show whether they were about the old text (and so the seed applies the fix).
   - **Post ids never change or disappear.** `src/content/published-posts.json` lists every published id and a test enforces it.
     Add new ids there; to retire a post, change its status instead of deleting it.
   - The phone receives `PostView`: a published post joined with its concept's title/topic and its creator; its links are post ids.
-- **Post formats:** `concept`, `incident`, `case-study`, `spot-the-bug`, `versus` (`PostFormat` in `types.ts`). Each has a fixed slide
-  template in `src/lib/slides.ts`, which keeps the PRD's fixed-structure rule per format. Stories live in `src/content/se-stories.ts`;
-  each is its own concept, linked to the concepts it teaches through `related`. The feed never puts two stories of the same format
-  back to back (`mixFormats`), and Explore lists a feed per format.
+- **Blocks and formats (#11):** a post is cover (hook) → ordered `blocks` (one slide each) → quick check. A format is a
+  **template** (`PostTemplate`): which block types a post needs, in what order (`slots`). The built-in ones are `concept`,
+  `incident`, `case-study`, `spot-the-bug` and `versus` (`src/content/templates.ts`, synced to the DB by the seed); a new
+  format is a new template, and only a new block **type** needs renderer code (`Post.tsx`, `ConceptDetail.tsx`).
+  - `postProblems` in `src/content/postRules.ts` is **the one validator** (template slots, item counts, lengths, quiz, source).
+    The content tests, the seed, and next the Studio and bulk import (#26) all use it. Don't add checks elsewhere.
+  - Stories live in `src/content/se-stories.ts`; each is its own concept, linked to the concepts it teaches through `related`.
+    The feed never puts two stories of the same format back to back (`mixFormats`), and Explore lists a feed per format.
   - **Incidents and case studies retell public write-ups in our own words** and must link the source (`source.url`, https).
     Every number and timeline beat must match the source; don't copy text from it.
   - Software engineering posts follow "AI generates, humans curate": the owner reviews them in the PR preview before merging.
@@ -67,6 +76,7 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
 - **Optimize for learning, not addiction.** Optimize for how much people meaningfully learn, not how long they scroll. Avoid heavy gamification.
 - **Fixed card structure.** Every concept card keeps the structure: hook → explanation → example → takeaway, plus optional quick check, deeper explanation and related concepts.
   As slides: cover (hook) → animated diagram → explanation → example → takeaway → quick check. Diagram captions: one per step, short.
+  The `concept` template encodes this; other formats keep a fixed structure through their own templates.
 - **AI generates, humans curate.** No unreviewed AI content gets published.
   Exception (owner's decision, 2026-12-07): JEE posts ship after Claude's own checks and are fixed from user reports ("Report a mistake",
   listed by `npm run metrics`). Every number in a JEE post must be recomputed in `src/content/jee-physics.test.ts`.
@@ -81,7 +91,9 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
   (track, level, seen, known, due) taken when the feed starts, the same for every page, so pages line up.
 - **Offline:** every post received is kept in a small localStorage cache; when the server can't be reached, the same `buildFeed`
   runs over the cached posts.
-- When content moves to Postgres (#11), only `src/lib/server/content.ts` changes.
+- `contentIndex()` in `src/lib/server/content.ts` loads published content from Postgres and caches it for 30 s per server
+  instance; without `DATABASE_URL`, or if the load fails (e.g. a preview before its migration ran), it serves the seed files.
+- **Changing the shape of `PostView` means bumping the phone's cache key** in `src/lib/content.ts` (old keys go in `OLD_CACHE_KEYS`).
 
 ## Data rules
 

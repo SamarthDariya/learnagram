@@ -1,70 +1,48 @@
 import { describe, expect, it } from "vitest";
-import type { PostView } from "@/content/types";
-import { buildSlides } from "./slides";
+import type { Block, PostView } from "@/content/types";
+import { buildSlides, slideName } from "./slides";
 
+const blocks: Block[] = [
+  { type: "diagram", scene: "http-request", steps: ["a", "b", "c", "d"] },
+  { type: "summary", label: "How it works" },
+  { type: "code", label: "Example", language: "text", code: "…" },
+  { type: "takeaway" },
+];
 const base: PostView = {
   id: "x",
   conceptId: "x",
   version: 1,
-  format: "concept",
+  format: { id: "concept", name: "Concept", plural: "Concepts", emoji: "💡", coverHint: "A 30-second read" },
   creator: { id: "learnagram", handle: "learnagram", name: "LearnAgram", kind: "official", verified: true },
   title: "X",
   topic: "backend",
   difficulty: 1,
   hook: "?",
-  explanation: "…",
-  example: { kind: "text", content: "…" },
+  summary: "…",
   takeaway: "!",
+  blocks,
 };
-const kinds = (c: PostView, review = false) => buildSlides(c, review).map((s) => s.kind);
+const names = (c: PostView, review = false) => buildSlides(c, review).map(slideName);
 const question = { prompt: "?", options: ["a", "b"], answer: 0, why: "." };
 
 describe("buildSlides", () => {
-  it("follows the card structure", () => {
-    expect(kinds(base)).toEqual(["cover", "explain", "example", "takeaway"]);
+  it("is the cover, then one slide per block in order", () => {
+    expect(names(base)).toEqual(["cover", "diagram", "summary", "code", "takeaway"]);
   });
-  it("puts the diagram right after the cover and the quiz last", () => {
-    expect(kinds({ ...base, question, visual: { scene: "http-request", steps: ["a", "b", "c", "d"] } })).toEqual([
-      "cover",
-      "reel",
-      "explain",
-      "example",
-      "takeaway",
-      "quiz",
-    ]);
+  it("puts the quick check last", () => {
+    expect(names({ ...base, question })).toEqual(["cover", "diagram", "summary", "code", "takeaway", "quiz"]);
   });
   it("asks the question first on review cards", () => {
-    expect(kinds({ ...base, question }, true)).toEqual(["cover", "quiz", "explain", "example", "takeaway"]);
+    expect(names({ ...base, question }, true)).toEqual(["cover", "quiz", "diagram", "summary", "code", "takeaway"]);
   });
-  it("shows image and video slides after the diagram", () => {
-    expect(kinds({ ...base, visual: { scene: "db-index", steps: [] }, media: [{ kind: "video", src: "v.mp4", alt: "v" }] })).toEqual([
-      "cover",
-      "reel",
-      "media",
-      "explain",
-      "example",
-      "takeaway",
-    ]);
+  it("shows any block type the template uses, including media", () => {
+    const media: Block[] = [
+      { type: "image", src: "https://cdn.example/a.png", alt: "a" },
+      { type: "video", src: "https://cdn.example/v.mp4", alt: "v" },
+    ];
+    expect(names({ ...base, blocks: [...media, { type: "takeaway" }] })).toEqual(["cover", "image", "video", "takeaway"]);
   });
-
-  it("uses each story format's template", () => {
-    const incident = {
-      company: "C",
-      when: "2019",
-      timeline: [{ time: "1", event: "e" }],
-      rootCause: "r",
-      fix: "f",
-      lessons: ["l"],
-      source: { title: "s", url: "https://example.com" },
-    };
-    expect(kinds({ ...base, format: "incident", example: undefined, incident, question })).toEqual([
-      "cover", "explain", "timeline", "text", "text", "list", "quiz",
-    ]);
-    const bug = { language: "js", code: "x", bugLines: [1], reveal: "r", fixed: "y" };
-    expect(kinds({ ...base, format: "spot-the-bug", example: undefined, bug })).toEqual(["cover", "code", "code", "code", "takeaway"]);
-    const side = { name: "A", points: ["p"], pickWhen: "w" };
-    expect(kinds({ ...base, format: "versus", example: undefined, versus: { left: side, right: side, trap: "t" } })).toEqual([
-      "cover", "compare", "pick", "text", "takeaway",
-    ]);
+  it("names a missing slide as the cover (reports before a swipe settles)", () => {
+    expect(slideName(undefined)).toBe("cover");
   });
 });

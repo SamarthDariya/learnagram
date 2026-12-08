@@ -45,7 +45,7 @@ jobs:
       - run: npm run typecheck
       - name: Apply migrations to the CI database
         run: npm run db:migrate
-      - name: Seed content into the CI database (twice: must be idempotent)
+      - name: Seed content into the CI database twice (must be idempotent)
         run: npm run content:seed && npm run content:seed
       - name: Check migrations match the schema
         run: |

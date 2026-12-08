@@ -115,3 +115,51 @@ describe("diagram code split", () => {
     expect([...used]).toEqual([]);
   });
 });
+
+describe("post formats", () => {
+  it("never puts two stories of the same format back to back in a fresh feed", () => {
+    for (const seed of [1, 2, 3, 42, 99]) {
+      const { ids } = wholeFeed(fresh("se"), seed);
+      const formats = getPosts(ids).map((p) => p.format);
+      for (let i = 1; i < formats.length; i++) {
+        if (formats[i] !== "concept") expect(formats[i], `seed ${seed}, position ${i}`).not.toBe(formats[i - 1]);
+      }
+    }
+  });
+
+  it("has a feed per format within the track", () => {
+    const page = feedPage({ kind: "format", format: "incident" }, fresh("se"), 1, 0, 30);
+    expect(page.items.length).toBeGreaterThan(0);
+    expect(page.items.every((i) => i.post.format === "incident")).toBe(true);
+    expect(feedPage({ kind: "format", format: "incident" }, fresh("jee"), 1, 0).items).toEqual([]);
+  });
+
+  it("counts formats per track", () => {
+    const s = summary("se", [], []);
+    expect(s.formats.incident).toBe(3);
+    expect(s.formats["spot-the-bug"]).toBe(3);
+    expect(summary("jee", [], []).formats.incident).toBeUndefined();
+  });
+
+  it("accepts format feeds and rejects unknown formats", () => {
+    const base = { input: fresh("se"), seed: 1, offset: 0 };
+    expect(parseFeedRequest({ ...base, mode: { kind: "format", format: "versus" } })?.mode).toEqual({ kind: "format", format: "versus" });
+    expect(parseFeedRequest({ ...base, mode: { kind: "format", format: "memes" } })).toBeNull();
+  });
+});
+
+describe("format mixing with reviews", () => {
+  it("doesn't put a review next to a new post of the same format", () => {
+    // every story with a quiz is due for review; the rest are new
+    const stories = POSTS.filter((p) => p.format !== "concept" && p.question);
+    const input = { ...fresh("se"), seen: stories.map((p) => p.conceptId), due: stories.map((p) => p.conceptId) };
+    for (const seed of [1, 5, 9, 13]) {
+      const page = feedPage({ kind: "discover" }, input, seed, 0, 30);
+      const formats = page.items.map((i) => i.post.format);
+      expect(page.items.some((i) => i.review)).toBe(true);
+      for (let i = 1; i < formats.length; i++) {
+        if (formats[i] !== "concept") expect(formats[i], `seed ${seed}, position ${i}`).not.toBe(formats[i - 1]);
+      }
+    }
+  });
+});

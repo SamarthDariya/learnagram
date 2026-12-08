@@ -56,6 +56,31 @@ describe("concepts and posts", () => {
     for (const p of POSTS) if (p.status === "published") expect(listed, `add "${p.id}" to src/content/published-posts.json`).toContain(p.id);
   });
 
+  it("gives every post the content its format needs", () => {
+    const https = (url: string) => expect(url, "source must be an https link").toMatch(/^https:\/\//);
+    for (const p of POSTS) {
+      const has = { concept: !!p.example, incident: !!p.incident, "case-study": !!p.caseStudy, "spot-the-bug": !!p.bug, versus: !!p.versus };
+      expect(has[p.format], `${p.id} is a ${p.format} post`).toBe(true);
+      // exactly one format's content, so a post can't render as two templates
+      expect(Object.values(has).filter(Boolean).length, p.id).toBe(1);
+      if (p.incident) {
+        https(p.incident.source.url);
+        expect(p.incident.timeline.length, p.id).toBeGreaterThanOrEqual(3);
+        expect(p.incident.lessons.length, p.id).toBeGreaterThanOrEqual(2);
+      }
+      if (p.caseStudy) {
+        https(p.caseStudy.source.url);
+        expect(p.caseStudy.numbers.length, p.id).toBeGreaterThanOrEqual(2);
+        expect(p.caseStudy.numbers.length, p.id).toBeLessThanOrEqual(4);
+      }
+      if (p.bug) {
+        const lines = p.bug.code.split("\n").length;
+        for (const n of p.bug.bugLines) expect(n >= 1 && n <= lines, `${p.id}: bug line ${n}`).toBe(true);
+        expect(p.bug.fixed).not.toBe(p.bug.code);
+      }
+    }
+  });
+
   it("only links to concepts that exist, in the same track", () => {
     for (const c of CONCEPTS) {
       for (const r of [...(c.related ?? []), ...(c.prerequisites ?? [])]) {

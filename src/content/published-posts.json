@@ -37,5 +37,17 @@
   "wheatstone-bridge",
   "lorentz-force",
   "faradays-law",
-  "total-internal-reflection"
+  "total-internal-reflection",
+  "incident-cloudflare-regex-2019",
+  "incident-gitlab-database-2017",
+  "incident-aws-s3-2017",
+  "case-discord-messages",
+  "case-instagram-ids",
+  "case-whatsapp-connections",
+  "bug-mutable-default-arg",
+  "bug-async-foreach",
+  "bug-check-then-act",
+  "vs-sql-nosql",
+  "vs-monolith-microservices",
+  "vs-optimistic-pessimistic-locking"
 ]

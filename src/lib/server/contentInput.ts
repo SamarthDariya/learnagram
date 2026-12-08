@@ -1,6 +1,7 @@
 import "server-only";
 import { TOPICS, TRACKS } from "@/content/topics";
-import type { Difficulty, TopicId, TrackId } from "@/content/types";
+import type { Difficulty, PostFormat, TopicId, TrackId } from "@/content/types";
+import { FORMAT_LABEL } from "@/lib/slides";
 import type { FeedInput, FeedMode } from "@/lib/feed";
 import { isPath } from "./content";
 
@@ -9,6 +10,7 @@ import { isPath } from "./content";
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** same cap as synced progress (src/lib/validate.ts) */
 const MAX_IDS = 5000;
+const FORMATS = Object.keys(FORMAT_LABEL) as PostFormat[];
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 export const isId = (v: unknown): v is string => typeof v === "string" && ID.test(v);
@@ -23,6 +25,8 @@ export function parseMode(v: unknown): FeedMode | null {
   switch (v.kind) {
     case "discover":
       return { kind: "discover" };
+    case "format":
+      return FORMATS.includes(v.format as PostFormat) ? { kind: "format", format: v.format as PostFormat } : null;
     case "topic": {
       const topic = parseTopic(v.topic);
       return topic ? { kind: "topic", topic } : null;

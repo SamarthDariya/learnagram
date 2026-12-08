@@ -118,6 +118,70 @@ export interface Concept {
   related?: string[];
 }
 
+/**
+ * How a post tells its story. Each format has its own fixed slide template (src/lib/slides.ts):
+ *  concept      hook → diagram → how it works → example → takeaway → quick check
+ *  incident     hook → what happened → timeline → root cause → fix → lessons → quick check
+ *  case-study   hook → the problem → numbers → what they did → result → takeaway → quick check
+ *  spot-the-bug hook → the code → the bug → the fix → takeaway → quick check
+ *  versus       hook → side by side → when to pick which → the trap → takeaway → quick check
+ */
+export type PostFormat = "concept" | "incident" | "case-study" | "spot-the-bug" | "versus";
+
+/** A public write-up a real-world post is based on. We retell in our own words and link it. */
+export interface Source {
+  title: string;
+  url: string;
+}
+
+export interface IncidentStory {
+  company: string;
+  /** e.g. "July 2019" */
+  when: string;
+  /** a few short beats, in order */
+  timeline: { time: string; event: string }[];
+  rootCause: string;
+  fix: string;
+  lessons: string[];
+  source: Source;
+}
+
+export interface CaseStudy {
+  company: string;
+  problem: string;
+  /** 2–4 headline numbers, e.g. { value: "177 → 72", label: "database nodes" } */
+  numbers: { value: string; label: string }[];
+  approach: string[];
+  result: string;
+  source: Source;
+}
+
+export interface BugHunt {
+  language: string;
+  /** the buggy code, as the reader first sees it */
+  code: string;
+  /** 1-based lines to highlight when the bug is revealed */
+  bugLines: number[];
+  /** what goes wrong and why */
+  reveal: string;
+  /** the corrected code */
+  fixed: string;
+}
+
+export interface VersusSide {
+  name: string;
+  points: string[];
+  /** "Pick it when …" */
+  pickWhen: string;
+}
+
+export interface Versus {
+  left: VersusSide;
+  right: VersusSide;
+  /** the common mistake */
+  trap: string;
+}
+
 /** draft → in_review → published, or rejected. Only published posts are served. */
 export type PostStatus = "draft" | "in_review" | "published" | "rejected";
 
@@ -129,12 +193,19 @@ export interface Post {
   status: PostStatus;
   /** bumped on every fix after publishing; mistake reports record it */
   version: number;
+  /** defaults to "concept" in the content files */
+  format: PostFormat;
   difficulty: Difficulty;
   /** short question or statement that opens the card */
   hook: string;
-  /** ~50–120 words */
+  /** ~50–120 words. For stories: the short summary (detail sheet, search). */
   explanation: string;
-  example: { kind: "code" | "text"; content: string };
+  /** concept posts: required (checked by tests) */
+  example?: { kind: "code" | "text"; content: string };
+  incident?: IncidentStory;
+  caseStudy?: CaseStudy;
+  bug?: BugHunt;
+  versus?: Versus;
   /** one sentence */
   takeaway: string;
   question?: QuickCheck;

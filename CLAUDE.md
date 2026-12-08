@@ -28,6 +28,13 @@ Read this file before changing architecture, adding dependencies or adding infra
   - **Post ids never change or disappear.** `src/content/published-posts.json` lists every published id and a test enforces it.
     Add new ids there; to retire a post, change its status instead of deleting it.
   - The phone receives `PostView`: a published post joined with its concept's title/topic and its creator; its links are post ids.
+- **Post formats:** `concept`, `incident`, `case-study`, `spot-the-bug`, `versus` (`PostFormat` in `types.ts`). Each has a fixed slide
+  template in `src/lib/slides.ts`, which keeps the PRD's fixed-structure rule per format. Stories live in `src/content/se-stories.ts`;
+  each is its own concept, linked to the concepts it teaches through `related`. The feed never puts two stories of the same format
+  back to back (`mixFormats`), and Explore lists a feed per format.
+  - **Incidents and case studies retell public write-ups in our own words** and must link the source (`source.url`, https).
+    Every number and timeline beat must match the source; don't copy text from it.
+  - Software engineering posts follow "AI generates, humans curate": the owner reviews them in the PR preview before merging.
 - **Tracks:** `se` (software engineering) and `jee` (JEE Class 12, Physics first). Each topic belongs to a track (`src/content/topics.ts`);
   the user's `track` is a synced setting, and "For you", Explore and Progress show only that track. JEE posts live in `src/content/jee-physics.ts`,
   their diagrams in `src/visuals/physics.tsx`.

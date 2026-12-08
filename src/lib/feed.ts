@@ -1,5 +1,6 @@
 import { PATHS, topicById, trackOfTopic } from "@/content/topics";
-import type { Difficulty, PostView, TopicId, TrackId } from "@/content/types";
+import type { Difficulty, PostFormat, PostView, TopicId, TrackId } from "@/content/types";
+import { FORMAT_LABEL } from "./slides";
 import type { UserState } from "./state";
 
 /**
@@ -11,6 +12,8 @@ import type { UserState } from "./state";
 export type FeedMode =
   | { kind: "discover" }
   | { kind: "topic"; topic: TopicId }
+  /** one format (incidents, case studies, …) within the user's track */
+  | { kind: "format"; format: PostFormat }
   | { kind: "path"; pathId: string }
   /** one post, by post id */
   | { kind: "single"; postId: string };
@@ -92,6 +95,7 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
   // "For you" shows only the user's track; a chosen topic shows that topic.
   let pool = all.filter((c) => trackOfTopic(c.topic) === input.track);
   if (mode.kind === "topic") pool = all.filter((c) => c.topic === mode.topic);
+  if (mode.kind === "format") pool = pool.filter((c) => c.format === mode.format);
 
   // Spaced repetition: concepts with a quick-check that are due come back.
   const reviews = pool.filter((c) => c.question && due.has(c.conceptId));
@@ -123,12 +127,34 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
     if (next) out.push({ post: next, review: true });
   }
   for (const c of seenAgain) out.push({ post: c, review: false });
+  // applied to the whole feed, so a review can't sit next to a new post of the same format either
+  return mixFormats(out);
+}
+
+/**
+ * Keeps the feed varied: no two stories of the same format (two incidents, two bug hunts…)
+ * back to back when something else can go between them. Concepts may follow each other.
+ * Otherwise keeps the order, so the ranking above still decides what comes first.
+ */
+export function mixFormats(items: FeedItem[]): FeedItem[] {
+  const rest = [...items];
+  const out: FeedItem[] = [];
+  while (rest.length) {
+    const prev = out[out.length - 1]?.post.format;
+    let i = 0;
+    if (prev && prev !== "concept" && rest[0].post.format === prev) {
+      const j = rest.findIndex((it) => it.post.format !== prev);
+      if (j !== -1) i = j;
+    }
+    out.push(rest.splice(i, 1)[0]);
+  }
   return out;
 }
 
 /** Header title. A single post's title comes from the post itself once it has loaded. */
 export function feedTitle(mode: FeedMode, first?: PostView) {
   if (mode.kind === "discover") return "For you";
+  if (mode.kind === "format") return `${FORMAT_LABEL[mode.format].emoji} ${FORMAT_LABEL[mode.format].plural}`;
   if (mode.kind === "path") return PATHS.find((p) => p.id === mode.pathId)?.name ?? "Path";
   if (mode.kind === "single") return first?.title ?? "";
   return topicById(mode.topic)?.name ?? mode.topic;

@@ -18,6 +18,16 @@ Read this file before changing architecture, adding dependencies or adding infra
   Visuals and "video" are drawn in code: SVG scenes in `src/visuals/scenes.tsx`, built from `src/visuals/kit.tsx`, played step by step by `Reel.tsx`.
   Diagram code is split per subject and loaded on demand through `src/visuals/registry.ts`; a new scene must be listed there.
   Real image/video files (`Concept.media`) and creator `author`s are supported by the feed but come later with the creator platform.
+- **Content model (#18):** Track → Subject → Topic is our subject list (`src/content/topics.ts`). A **concept** is one syllabus idea;
+  a **post** is one creator's explanation of it; every post and path belongs to a **creator** (`src/content/catalog.ts`, types in `types.ts`).
+  - Progress, reviews and "I know this" are per **concept** (`post.conceptId`); saves, shares and reports are per **post** (`post.id`).
+  - The content files are written as LearnAgram entries (concept + official post, same id); `catalog.ts` splits them.
+    Until creator posts exist (#12), every concept's LearnAgram post has the concept's id. Synced progress and bookmarks rely on this.
+  - Posts have a `status` (only `published` is served) and a `version`: **bump `version` when fixing a published post**, so
+    mistake reports show whether they were about the old text.
+  - **Post ids never change or disappear.** `src/content/published-posts.json` lists every published id and a test enforces it.
+    Add new ids there; to retire a post, change its status instead of deleting it.
+  - The phone receives `PostView`: a published post joined with its concept's title/topic and its creator; its links are post ids.
 - **Tracks:** `se` (software engineering) and `jee` (JEE Class 12, Physics first). Each topic belongs to a track (`src/content/topics.ts`);
   the user's `track` is a synced setting, and "For you", Explore and Progress show only that track. JEE posts live in `src/content/jee-physics.ts`,
   their diagrams in `src/visuals/physics.tsx`.
@@ -57,9 +67,9 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
 
 ## Content loading rules
 
-- **Posts never ship in the page's JavaScript.** Only the server imports `src/content/concepts.ts`, through `src/lib/server/content.ts`.
+- **Posts never ship in the page's JavaScript.** Only the server imports the content (`src/content/catalog.ts`), through `src/lib/server/content.ts`.
   The phone fetches them from `/api/content/*` (feed pages, posts by id, search, topic counts) via `src/lib/content.ts`.
-  Client code must not import `@/content/concepts`; the small lists in `src/content/topics.ts` (tracks, topics, paths) are fine.
+  Client code must not import `@/content/catalog`, `concepts` or `jee-physics`; the small lists in `src/content/topics.ts` (tracks, topics, paths) are fine.
 - **The feed is ordered on the server** by the pure `buildFeed` in `src/lib/feed.ts`. The phone sends a snapshot of what it needs
   (track, level, seen, known, due) taken when the feed starts, the same for every page, so pages line up.
 - **Offline:** every post received is kept in a small localStorage cache; when the server can't be reached, the same `buildFeed`
@@ -80,7 +90,7 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
 ## Conventions
 
 - Node 24 (`.nvmrc` is the source; `package.json` engines and the Dockerfile must match it; CI reads `.nvmrc`). Next.js App Router, TypeScript, Tailwind v4. Colors come from CSS tokens in `src/app/globals.css`.
-- Content types are in `src/content/types.ts`. When adding concepts, ids in `related`, `prerequisites` and paths must exist.
+- Content types are in `src/content/types.ts`. When adding concepts, ids in `related` and `prerequisites` (concept ids) and in paths (post ids) must exist.
 - Wrap every localStorage access in try/catch, because it can be unavailable in private mode.
 - Before pushing, run `npm run lint`, `npm run typecheck`, `npm test` (with a local Postgres for the DB tests) and `npm run build`.
 - A push to `main` deploys to production, so use a pull request (which gets a preview link) for anything risky.

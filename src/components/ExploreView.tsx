@@ -81,18 +81,19 @@ export function ExploreView({
             <h2 className="mt-6 mb-3 text-lg font-bold">Learning paths</h2>
             <div className="grid gap-3">
               {PATHS.filter((p) => trackOfTopic(p.topic) === state.track).map((p) => {
-                const done = p.conceptIds.filter((id) => state.progress[id]).length;
+                // counts come from the server (posts → concepts); the bar stays empty until they arrive
+                const { done, total } = summary?.paths[p.id] ?? { done: 0, total: p.postIds.length };
                 return (
                   <button key={p.id} onClick={() => onPath(p.id)} className="rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent">
                     <div className="flex items-baseline justify-between gap-2">
                       <p className="font-semibold">{p.name}</p>
                       <span className="text-xs text-muted tabular-nums">
-                        {done}/{p.conceptIds.length}
+                        {done}/{total}
                       </span>
                     </div>
                     <p className="mt-0.5 text-sm text-muted">{p.description}</p>
                     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                      <div className="h-full rounded-full" style={{ width: `${(done / p.conceptIds.length) * 100}%`, background: TOPIC_COLOR[p.topic] }} />
+                      <div className="h-full rounded-full" style={{ width: `${total ? (done / total) * 100 : 0}%`, background: TOPIC_COLOR[p.topic] }} />
                     </div>
                   </button>
                 );

@@ -1,11 +1,10 @@
-import { JEE_PHYSICS } from "./jee-physics";
-import type { Concept } from "./types";
+import type { OfficialEntry } from "./catalog";
 
 /**
- * Software engineering concepts, then the JEE track (./jee-physics.ts).
+ * Software engineering entries (concept + LearnAgram post). JEE entries are in ./jee-physics.ts; ./catalog.ts splits both.
  * Every concept follows the PRD card structure: hook → explanation → example → takeaway (+ optional check).
  */
-const SOFTWARE: Concept[] = [
+export const SE_ENTRIES: OfficialEntry[] = [
   // ───────────────────────── Backend ─────────────────────────
   {
     id: "http-basics",
@@ -761,7 +760,3 @@ git merge origin/main     # adds a merge commit`,
     related: ["ci-cd"],
   },
 ];
-
-export const CONCEPTS: Concept[] = [...SOFTWARE, ...JEE_PHYSICS];
-
-export const conceptById = (id: string) => CONCEPTS.find((c) => c.id === id);

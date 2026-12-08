@@ -21,6 +21,7 @@ export type Difficulty = 1 | 2 | 3;
 export interface Topic {
   id: TopicId;
   track: TrackId;
+  subject: SubjectId;
   name: string;
   emoji: string;
   blurb: string;
@@ -64,12 +65,6 @@ export interface Visual {
   steps: string[];
 }
 
-/** Who made the post. Everything is by LearnAgram today; creators come later. */
-export interface Author {
-  name: string;
-  handle: string;
-}
-
 /**
  * Image or video slides from files (future: creator uploads, stored on S3 behind a CDN).
  * Not used by any concept yet; the feed already knows how to show them.
@@ -83,10 +78,57 @@ export interface MediaItem {
   poster?: string;
 }
 
+/**
+ * Content model (see issue #18):
+ *   Track → Subject → Topic (chapter): the subject list. We own it; creators tag posts into it.
+ *   Concept: one syllabus idea ("Coulomb's law"). One of each, owned by us. Progress, reviews
+ *     and "I know this" are per concept, so a second creator's post doesn't re-teach it.
+ *   Post: one creator's explanation of a concept. Saves, shares and reports are per post.
+ *   Creator: who made a post or path. LearnAgram itself is the "official" creator.
+ */
+
+export type SubjectId = "software" | "physics";
+
+export interface Subject {
+  id: SubjectId;
+  track: TrackId;
+  name: string;
+  emoji: string;
+}
+
+export interface Creator {
+  id: string;
+  handle: string;
+  name: string;
+  bio: string;
+  /** official = made by the LearnAgram team */
+  kind: "official" | "creator";
+  verified: boolean;
+  /** image URL (S3/CDN later); initials are shown when missing */
+  avatar?: string;
+}
+
 export interface Concept {
   id: string;
   title: string;
   topic: TopicId;
+  /** concept ids */
+  prerequisites?: string[];
+  /** concept ids */
+  related?: string[];
+}
+
+/** draft → in_review → published, or rejected. Only published posts are served. */
+export type PostStatus = "draft" | "in_review" | "published" | "rejected";
+
+export interface Post {
+  /** never changes once published: users' saves and progress refer to it */
+  id: string;
+  conceptId: string;
+  creatorId: string;
+  status: PostStatus;
+  /** bumped on every fix after publishing; mistake reports record it */
+  version: number;
   difficulty: Difficulty;
   /** short question or statement that opens the card */
   hook: string;
@@ -98,20 +140,33 @@ export interface Concept {
   question?: QuickCheck;
   /** longer explanation shown in "Teach me more" */
   deeper?: string;
-  prerequisites?: string[];
-  related?: string[];
-  /** PRD card field 5: diagram / animation, drawn in code */
+  /** PRD card field 5: diagram / animation, drawn in code (LearnAgram posts only) */
   visual?: Visual;
-  /** extra image/video slides (creator content, later) */
+  /** image/video slides (creator uploads, later) */
   media?: MediaItem[];
-  /** defaults to LearnAgram */
-  author?: Author;
 }
 
+/** The public part of a creator, sent with each post. */
+export type CreatorCard = Pick<Creator, "id" | "handle" | "name" | "kind" | "verified" | "avatar">;
+
+/**
+ * What the phone receives: a published post joined with its concept and creator.
+ * prerequisites/related are post ids (the post shown for each linked concept).
+ */
+export interface PostView extends Omit<Post, "status" | "creatorId"> {
+  title: string;
+  topic: TopicId;
+  creator: CreatorCard;
+  prerequisites?: string[];
+  related?: string[];
+}
+
+/** A creator's ordered course through their own posts. */
 export interface LearningPath {
   id: string;
+  creatorId: string;
   name: string;
   topic: TopicId;
   description: string;
-  conceptIds: string[];
+  postIds: string[];
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { levelLabel, topicById } from "@/content/topics";
-import type { Author, Concept, MediaItem } from "@/content/types";
+import type { MediaItem, PostView } from "@/content/types";
 import { DOUBLE_TAP_MS } from "@/lib/gestures";
 import { buildSlides, type Slide } from "@/lib/slides";
 import { useStore } from "@/lib/store";
@@ -16,14 +16,13 @@ import { TOPIC_COLOR } from "./topicStyle";
 /** ms on a slide past the cover before the concept counts as "learned" */
 const SEEN_AFTER_MS = 2500;
 const SCROLL_SETTLE_MS = 90;
-const LEARNAGRAM: Author = { name: "LearnAgram", handle: "learnagram" };
 
 /**
- * One concept as an Instagram-style post: swipe up/down between posts,
+ * One post (a creator's explanation of a concept), Instagram-style: swipe up/down between posts,
  * swipe sideways through its slides. Double-tap saves it.
  */
 export function Post({
-  concept,
+  post,
   review,
   step,
   firstPost,
@@ -31,7 +30,7 @@ export function Post({
   onKnown,
   toast,
 }: {
-  concept: Concept;
+  post: PostView;
   review: boolean;
   step?: { index: number; total: number };
   firstPost: boolean;
@@ -42,7 +41,7 @@ export function Post({
   const { state, toggleBookmark, markSeen, recordAnswer } = useStore();
   const ref = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
-  const slides = useMemo(() => buildSlides(concept, review), [concept, review]);
+  const slides = useMemo(() => buildSlides(post, review), [post, review]);
   const [onScreen, setOnScreen] = useState(false);
   const [slide, setSlide] = useState(0);
   const [burst, setBurst] = useState(0);
@@ -51,11 +50,11 @@ export function Post({
   const lastTap = useRef(0);
   const seenSlides = useRef(new Set<number>());
 
-  const bookmarked = state.bookmarks.includes(concept.id);
-  const known = state.known.includes(concept.id);
-  const topic = topicById(concept.topic);
-  const color = TOPIC_COLOR[concept.topic];
-  const author = concept.author ?? LEARNAGRAM;
+  const bookmarked = state.bookmarks.includes(post.id);
+  const known = state.known.includes(post.conceptId);
+  const topic = topicById(post.topic);
+  const color = TOPIC_COLOR[post.topic];
+  const author = post.creator;
 
   // Is this post on screen? (plays the reel, enables arrow keys)
   useEffect(() => {
@@ -71,16 +70,16 @@ export function Post({
   // the daily goal.
   useEffect(() => {
     if (!onScreen || slide === 0) return;
-    const timer = setTimeout(() => markSeen(concept.id), SEEN_AFTER_MS);
+    const timer = setTimeout(() => markSeen(post.conceptId), SEEN_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [onScreen, slide, concept.id, markSeen]);
+  }, [onScreen, slide, post.conceptId, markSeen]);
 
   // How far people swipe through a post (are the slides read?).
   useEffect(() => {
     if (!onScreen || seenSlides.current.has(slide)) return;
     seenSlides.current.add(slide);
-    if (slide > 0) track("slide_view", { conceptId: concept.id, props: { index: slide, kind: slides[slide].kind, of: slides.length } });
-  }, [onScreen, slide, slides, concept.id]);
+    if (slide > 0) track("slide_view", { conceptId: post.conceptId, props: { post: post.id, index: slide, kind: slides[slide].kind, of: slides.length } });
+  }, [onScreen, slide, slides, post.id, post.conceptId]);
 
   // Read the current slide once a swipe settles, not on every scroll event during it.
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -111,7 +110,7 @@ export function Post({
   });
 
   const save = () => {
-    toggleBookmark(concept.id);
+    toggleBookmark(post.id);
     setPopKey((k) => k + 1);
   };
 
@@ -129,11 +128,11 @@ export function Post({
   };
 
   const share = async () => {
-    const url = `${window.location.origin}/?c=${encodeURIComponent(concept.id)}`;
-    const text = `${concept.hook} · ${concept.title} on LearnAgram`;
-    track("share", { conceptId: concept.id });
+    const url = `${window.location.origin}/?c=${encodeURIComponent(post.id)}`;
+    const text = `${post.hook} · ${post.title} on LearnAgram`;
+    track("share", { conceptId: post.conceptId, props: { post: post.id } });
     try {
-      if (navigator.share) await navigator.share({ title: concept.title, text, url });
+      if (navigator.share) await navigator.share({ title: post.title, text, url });
       else {
         await navigator.clipboard.writeText(`${text} ${url}`);
         toast("Link copied");
@@ -146,7 +145,7 @@ export function Post({
   return (
     <article
       ref={ref}
-      data-concept={concept.id}
+      data-post={post.id}
       className="relative mx-auto flex h-full max-w-xl snap-start snap-always flex-col"
     >
       {/* header */}
@@ -155,9 +154,16 @@ export function Post({
           {topic?.emoji}
         </div>
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-sm font-semibold">{author.handle}</p>
+          <p className="truncate text-sm font-semibold">
+            {author.handle}
+            {author.verified && (
+              <span className="ml-1 text-accent" title={author.kind === "official" ? "Made by the LearnAgram team" : "Verified creator"} aria-label="verified">
+                ✓
+              </span>
+            )}
+          </p>
           <p className="truncate text-xs text-muted">
-            {topic?.name} · {levelLabel(concept.topic, concept.difficulty)}
+            {topic?.name} · {levelLabel(post.topic, post.difficulty)}
           </p>
         </div>
         {review && <span className="rounded-full bg-accent/20 px-2.5 py-1 text-xs font-medium text-accent">↻ Review</span>}
@@ -173,7 +179,7 @@ export function Post({
       <ReportSheet
         open={reporting}
         onClose={() => setReporting(false)}
-        conceptId={concept.id}
+        post={post}
         slide={slides[slide]?.kind ?? "cover"}
         onSent={() => toast("Thanks! We'll check it.")}
       />
@@ -193,12 +199,12 @@ export function Post({
             <section key={i} className="h-full w-full shrink-0 snap-center snap-always" aria-roledescription="slide" aria-label={`${i + 1} of ${slides.length}`}>
               <SlideBody
                 slide={s}
-                concept={concept}
+                post={post}
                 color={color}
                 active={onScreen && slide === i}
                 review={review}
                 firstPost={firstPost}
-                onAnswer={(ok) => recordAnswer(concept.id, ok)}
+                onAnswer={(ok) => recordAnswer(post.conceptId, ok)}
               />
             </section>
           ))}
@@ -258,7 +264,7 @@ export function Post({
           <span className="text-muted">Swipe → for slides · swipe ↑ for the next concept</span>
         ) : (
           <>
-            <span className="font-semibold">{author.handle}</span> <span className="text-fg/85">{concept.title}</span>
+            <span className="font-semibold">{author.handle}</span> <span className="text-fg/85">{post.title}</span>
           </>
         )}
       </p>
@@ -297,7 +303,7 @@ function IconButton({
 
 function SlideBody({
   slide,
-  concept,
+  post,
   color,
   active,
   review,
@@ -305,7 +311,7 @@ function SlideBody({
   onAnswer,
 }: {
   slide: Slide;
-  concept: Concept;
+  post: PostView;
   color: string;
   active: boolean;
   review: boolean;
@@ -318,26 +324,26 @@ function SlideBody({
       return (
         <div className="flex h-full flex-col justify-between px-6 pt-8 pb-5">
           <p className="text-xs font-semibold tracking-widest uppercase" style={{ color }}>
-            {concept.title}
+            {post.title}
           </p>
-          <h2 className="text-[clamp(1.6rem,4.6dvh,2.4rem)] leading-[1.12] font-extrabold tracking-tight text-balance">{concept.hook}</h2>
+          <h2 className="text-[clamp(1.6rem,4.6dvh,2.4rem)] leading-[1.12] font-extrabold tracking-tight text-balance">{post.hook}</h2>
           <div className="flex items-center justify-between gap-2 text-sm text-muted">
             <span>
-              {review && concept.question ? "Recall first, then review" : concept.visual ? "▶ Animated diagram inside" : `${countLabel(concept)}`}
+              {review && post.question ? "Recall first, then review" : post.visual ? "▶ Animated diagram inside" : `${countLabel(post)}`}
             </span>
             <span className={`font-medium ${firstPost ? "anim-nudge-x text-fg" : ""}`}>Swipe →</span>
           </div>
         </div>
       );
     case "reel":
-      return <div className="h-full px-3 pt-11 pb-4">{concept.visual && <Reel visual={concept.visual} color={color} active={active} />}</div>;
+      return <div className="h-full px-3 pt-11 pb-4">{post.visual && <Reel visual={post.visual} color={color} active={active} />}</div>;
     case "media":
       return <MediaSlide item={slide.item} active={active} />;
     case "explain":
       return (
         <div className={pad}>
           <SlideLabel color={color}>How it works</SlideLabel>
-          <p className="my-auto text-[17px] leading-relaxed text-fg/95">{concept.explanation}</p>
+          <p className="my-auto text-[17px] leading-relaxed text-fg/95">{post.explanation}</p>
         </div>
       );
     case "example":
@@ -345,7 +351,7 @@ function SlideBody({
         <div className={pad}>
           <SlideLabel color={color}>Example</SlideLabel>
           <pre className="no-scrollbar my-auto overflow-x-auto rounded-2xl border border-line bg-black/45 p-4 font-mono text-[12.5px] leading-relaxed text-fg/90">
-            {concept.example.content}
+            {post.example.content}
           </pre>
         </div>
       );
@@ -355,7 +361,7 @@ function SlideBody({
           <div className="flex h-14 w-14 items-center justify-center rounded-full text-2xl" style={{ background: `${color}30` }}>
             💡
           </div>
-          <p className="text-[clamp(1.25rem,3.4dvh,1.7rem)] leading-snug font-bold text-balance">{concept.takeaway}</p>
+          <p className="text-[clamp(1.25rem,3.4dvh,1.7rem)] leading-snug font-bold text-balance">{post.takeaway}</p>
           <p className="text-xs tracking-widest text-muted uppercase">Takeaway</p>
         </div>
       );
@@ -363,13 +369,13 @@ function SlideBody({
       return (
         <div className={pad}>
           <SlideLabel color={color}>{review ? "Do you remember?" : "Quick check"}</SlideLabel>
-          <div className="my-auto">{concept.question && <QuickCheck q={concept.question} startOpen onAnswer={onAnswer} />}</div>
+          <div className="my-auto">{post.question && <QuickCheck q={post.question} startOpen onAnswer={onAnswer} />}</div>
         </div>
       );
   }
 }
 
-const countLabel = (c: Concept) => (c.question ? "Ends with a quick check" : "A 30-second read");
+const countLabel = (c: PostView) => (c.question ? "Ends with a quick check" : "A 30-second read");
 
 function SlideLabel({ color, children }: { color: string; children: React.ReactNode }) {
   return (

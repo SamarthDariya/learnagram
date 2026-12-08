@@ -62,7 +62,7 @@ export function Feed({
       // Learning paths resume at the first concept you haven't seen.
       let start = 0;
       if (mode.kind === "path") {
-        const i = page.items.findIndex((it) => !stateRef.current.progress[it.concept.id]);
+        const i = page.items.findIndex((it) => !stateRef.current.progress[it.post.conceptId]);
         start = i === -1 ? 0 : i;
       }
       startIndex.current = start;
@@ -165,7 +165,7 @@ export function Feed({
         ) : (
           <span className="brand-text text-lg font-extrabold tracking-tight">LearnAgram</span>
         )}
-        {mode.kind !== "discover" && <span className="truncate font-semibold">{feedTitle(mode, items?.[0]?.concept)}</span>}
+        {mode.kind !== "discover" && <span className="truncate font-semibold">{feedTitle(mode, items?.[0]?.post)}</span>}
         <div className="ml-auto flex items-center gap-3 text-sm">
           <span className="flex items-center gap-1 font-semibold text-orange-400" title="Day streak">
             <FlameIcon className="h-4 w-4" /> {streak}
@@ -188,19 +188,19 @@ export function Feed({
         className="no-scrollbar min-h-0 flex-1 snap-y snap-mandatory overflow-y-scroll"
       >
         {items?.map((it, i, all) => (
-          <div key={`${it.concept.id}-${i}`} className="h-full">
+          <div key={`${it.post.id}-${i}`} className="h-full">
             <Post
-              concept={it.concept}
+              post={it.post}
               review={it.review}
               step={isPath ? { index: i, total: all.length } : undefined}
               firstPost={i === 0 && !scrolled}
               toast={toast}
               onMore={() => {
-                track("teach_more", { conceptId: it.concept.id });
-                onOpenConcept(it.concept.id);
+                track("teach_more", { conceptId: it.post.conceptId, props: { post: it.post.id } });
+                onOpenConcept(it.post.id);
               }}
               onKnown={() => {
-                markKnown(it.concept.id);
+                markKnown(it.post.conceptId);
                 toast("Got it. We'll show this one less often.");
                 scrollBy(1);
               }}

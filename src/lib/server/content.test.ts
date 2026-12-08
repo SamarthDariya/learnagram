@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONCEPTS } from "@/content/concepts";
+import { CONCEPTS, POSTS } from "@/content/catalog";
 import { PATHS, trackOfTopic } from "@/content/topics";
 import type { SceneId } from "@/content/types";
 import type { FeedInput } from "@/lib/feed";
@@ -16,7 +16,7 @@ function wholeFeed(input: FeedInput, seed: number) {
   while (offset !== null) {
     const page = feedPage({ kind: "discover" }, input, seed, offset);
     expect(page.items.length).toBeLessThanOrEqual(PAGE_SIZE);
-    ids.push(...page.items.map((i) => i.concept.id));
+    ids.push(...page.items.map((i) => i.post.id));
     total = page.total;
     offset = page.next;
   }
@@ -28,9 +28,11 @@ describe("feed pages", () => {
     for (const track of ["se", "jee"] as const) {
       const { ids, total } = wholeFeed(fresh(track), 42);
       const inTrack = CONCEPTS.filter((c) => trackOfTopic(c.topic) === track);
+      // one post per concept, and every concept of the track appears
       expect(ids.length).toBe(total);
       expect(new Set(ids).size).toBe(ids.length);
-      expect(new Set(ids)).toEqual(new Set(inTrack.map((c) => c.id)));
+      expect(new Set(getPosts(ids).map((p) => p.conceptId))).toEqual(new Set(inTrack.map((c) => c.id)));
+      expect(ids.length).toBe(inTrack.length);
     }
   });
 
@@ -39,24 +41,24 @@ describe("feed pages", () => {
   });
 
   it("puts due reviews in and leaves known posts out", () => {
-    const quiz = CONCEPTS.filter((c) => trackOfTopic(c.topic) === "jee" && c.question);
+    const quiz = POSTS.filter((p) => p.question && trackOfTopic(CONCEPTS.find((c) => c.id === p.conceptId)!.topic) === "jee");
     const [dueOne, knownOne] = quiz;
-    const page = feedPage({ kind: "discover" }, { ...fresh("jee"), seen: [dueOne.id], due: [dueOne.id], known: [knownOne.id] }, 1, 0, 30);
-    expect(page.items.find((i) => i.concept.id === dueOne.id)?.review).toBe(true);
-    expect(page.items.some((i) => i.concept.id === knownOne.id)).toBe(false);
+    const page = feedPage({ kind: "discover" }, { ...fresh("jee"), seen: [dueOne.conceptId], due: [dueOne.conceptId], known: [knownOne.conceptId] }, 1, 0, 30);
+    expect(page.items.find((i) => i.post.id === dueOne.id)?.review).toBe(true);
+    expect(page.items.some((i) => i.post.id === knownOne.id)).toBe(false);
   });
 
   it("returns a whole path in one page", () => {
     const path = PATHS[0];
     const page = feedPage({ kind: "path", pathId: path.id }, fresh(trackOfTopic(path.topic)), 1, 0);
-    expect(page.items.map((i) => i.concept.id)).toEqual(path.conceptIds);
+    expect(page.items.map((i) => i.post.id)).toEqual(path.postIds);
     expect(page.next).toBeNull();
   });
 });
 
 describe("content lookups", () => {
   it("returns posts by id in order and skips unknown ids", () => {
-    const [a, b] = CONCEPTS;
+    const [a, b] = POSTS;
     expect(getPosts([b.id, "no-such-post", a.id]).map((c) => c.id)).toEqual([b.id, a.id]);
   });
 
@@ -66,11 +68,22 @@ describe("content lookups", () => {
     expect(search("jee", "   ")).toEqual([]);
   });
 
-  it("counts topics and due reviews for a track", () => {
+  it("joins each post with its concept and creator, and links posts", () => {
+    const [v] = getPosts(["coulombs-law"]);
+    expect(v.title).toBe("Coulomb's law");
+    expect(v.topic).toBe("electrostatics");
+    expect(v.creator.handle).toBe("learnagram");
+    expect(v).not.toHaveProperty("status");
+    for (const id of [...(v.related ?? []), ...(v.prerequisites ?? [])]) expect(getPosts([id])).toHaveLength(1);
+  });
+
+  it("counts topics, paths and due reviews for a track", () => {
     const s = summary("jee", ["coulombs-law", "load-balancer"], ["coulombs-law", "load-balancer"]);
     expect(s.topics.electrostatics?.done).toBe(1);
     expect(s.topics.backend).toBeUndefined();
     expect(s.due).toBe(1);
+    expect(s.paths["jee-electrostatics"]).toEqual({ total: 4, done: 1 });
+    expect(s.paths["system-design-101"]).toBeUndefined();
     const total = Object.values(s.topics).reduce((n, t) => n + (t?.total ?? 0), 0);
     expect(total).toBe(CONCEPTS.filter((c) => trackOfTopic(c.topic) === "jee").length);
   });
@@ -93,7 +106,7 @@ describe("feed request validation", () => {
 
 describe("diagram code split", () => {
   it("can load every scene a post uses", async () => {
-    const used = new Set(CONCEPTS.flatMap((c) => (c.visual ? [c.visual.scene] : [])));
+    const used = new Set(POSTS.flatMap((p) => (p.visual ? [p.visual.scene] : [])));
     for (const id of Object.keys(SCENE_GROUP) as SceneId[]) {
       const group = await SCENE_GROUP[id]();
       expect(group[id], id).toBeDefined();

@@ -1,7 +1,7 @@
 "use client";
 
 import { topicById } from "@/content/topics";
-import type { Concept } from "@/content/types";
+import type { PostView } from "@/content/types";
 import { usePosts } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { BookmarkIcon } from "./icons";
@@ -9,7 +9,7 @@ import { QuickCheck } from "./QuickCheck";
 import { TOPIC_COLOR } from "./topicStyle";
 
 /** Expanded view used by "Teach me more", Saved and Search. */
-export function ConceptDetail({ concept, onOpen }: { concept: Concept; onOpen: (id: string) => void }) {
+export function ConceptDetail({ concept, onOpen }: { concept: PostView; onOpen: (id: string) => void }) {
   const { state, toggleBookmark, recordAnswer } = useStore();
   const bookmarked = state.bookmarks.includes(concept.id);
   const color = TOPIC_COLOR[concept.topic];
@@ -55,7 +55,7 @@ export function ConceptDetail({ concept, onOpen }: { concept: Concept; onOpen: (
         💡 {concept.takeaway}
       </div>
 
-      {concept.question && <QuickCheck key={concept.id} q={concept.question} onAnswer={(ok) => recordAnswer(concept.id, ok)} />}
+      {concept.question && <QuickCheck key={concept.id} q={concept.question} onAnswer={(ok) => recordAnswer(concept.conceptId, ok)} />}
 
       {prereqs.length > 0 && <ConceptLinks label="Learn first" items={prereqs} onOpen={onOpen} />}
       {related.length > 0 && <ConceptLinks label="Learn next" items={related} onOpen={onOpen} />}
@@ -63,7 +63,7 @@ export function ConceptDetail({ concept, onOpen }: { concept: Concept; onOpen: (
   );
 }
 
-function ConceptLinks({ label, items, onOpen }: { label: string; items: Concept[]; onOpen: (id: string) => void }) {
+function ConceptLinks({ label, items, onOpen }: { label: string; items: PostView[]; onOpen: (id: string) => void }) {
   return (
     <div>
       <p className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">{label}</p>

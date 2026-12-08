@@ -1,11 +1,11 @@
-import type { Concept } from "./types";
+import type { OfficialEntry } from "./catalog";
 
 /**
  * JEE Class 12 Physics, first batch.
  * Difficulty: 1 = NCERT basics, 2 = JEE Main, 3 = JEE Advanced.
  * Every worked number is checked by src/content/jee-physics.test.ts; keep the two in step.
  */
-export const JEE_PHYSICS: Concept[] = [
+export const JEE_PHYSICS: OfficialEntry[] = [
   // ───────────────────────── Electrostatics ─────────────────────────
   {
     id: "coulombs-law",

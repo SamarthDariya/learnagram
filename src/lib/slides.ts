@@ -1,4 +1,4 @@
-import type { Concept, MediaItem } from "@/content/types";
+import type { MediaItem, PostView } from "@/content/types";
 
 /**
  * The slides of one post, swiped sideways like an Instagram carousel.
@@ -13,7 +13,7 @@ export type Slide =
   | { kind: "takeaway" }
   | { kind: "quiz" };
 
-export function buildSlides(concept: Concept, review: boolean): Slide[] {
+export function buildSlides(concept: PostView, review: boolean): Slide[] {
   const slides: Slide[] = [{ kind: "cover" }];
   // Review: recall before re-reading (PRD §10).
   if (review && concept.question) slides.push({ kind: "quiz" });

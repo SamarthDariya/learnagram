@@ -147,3 +147,19 @@ describe("post formats", () => {
     expect(parseFeedRequest({ ...base, mode: { kind: "format", format: "memes" } })).toBeNull();
   });
 });
+
+describe("format mixing with reviews", () => {
+  it("doesn't put a review next to a new post of the same format", () => {
+    // every story with a quiz is due for review; the rest are new
+    const stories = POSTS.filter((p) => p.format !== "concept" && p.question);
+    const input = { ...fresh("se"), seen: stories.map((p) => p.conceptId), due: stories.map((p) => p.conceptId) };
+    for (const seed of [1, 5, 9, 13]) {
+      const page = feedPage({ kind: "discover" }, input, seed, 0, 30);
+      const formats = page.items.map((i) => i.post.format);
+      expect(page.items.some((i) => i.review)).toBe(true);
+      for (let i = 1; i < formats.length; i++) {
+        if (formats[i] !== "concept") expect(formats[i], `seed ${seed}, position ${i}`).not.toBe(formats[i - 1]);
+      }
+    }
+  });
+});

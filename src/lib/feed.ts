@@ -109,7 +109,7 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
   // Closest to the user's level first; within that, chosen interests first (discover only).
   const interests = new Set(mode.kind === "discover" ? input.interests : []);
   const rank = (c: PostView) => Math.abs(c.difficulty - input.level) * 2 + (interests.has(c.topic) ? 0 : 1);
-  const fresh = mixFormats([...shuffle(atLevel, seed).sort((a, b) => rank(a) - rank(b)), ...shuffle(aboveLevel, seed)]);
+  const fresh = [...shuffle(atLevel, seed).sort((a, b) => rank(a) - rank(b)), ...shuffle(aboveLevel, seed)];
 
   // Already-seen, not-known, not-due concepts go last so the feed never dead-ends.
   const seenAgain = shuffle(
@@ -127,23 +127,23 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
     if (next) out.push({ post: next, review: true });
   }
   for (const c of seenAgain) out.push({ post: c, review: false });
-  return out;
+  // applied to the whole feed, so a review can't sit next to a new post of the same format either
+  return mixFormats(out);
 }
 
-/** Header title. A single post's title comes from the post itself once it has loaded. */
 /**
  * Keeps the feed varied: no two stories of the same format (two incidents, two bug hunts…)
  * back to back when something else can go between them. Concepts may follow each other.
  * Otherwise keeps the order, so the ranking above still decides what comes first.
  */
-export function mixFormats(items: PostView[]): PostView[] {
+export function mixFormats(items: FeedItem[]): FeedItem[] {
   const rest = [...items];
-  const out: PostView[] = [];
+  const out: FeedItem[] = [];
   while (rest.length) {
-    const prev = out[out.length - 1]?.format;
+    const prev = out[out.length - 1]?.post.format;
     let i = 0;
-    if (prev && prev !== "concept" && rest[0].format === prev) {
-      const j = rest.findIndex((p) => p.format !== prev);
+    if (prev && prev !== "concept" && rest[0].post.format === prev) {
+      const j = rest.findIndex((it) => it.post.format !== prev);
       if (j !== -1) i = j;
     }
     out.push(rest.splice(i, 1)[0]);
@@ -151,6 +151,7 @@ export function mixFormats(items: PostView[]): PostView[] {
   return out;
 }
 
+/** Header title. A single post's title comes from the post itself once it has loaded. */
 export function feedTitle(mode: FeedMode, first?: PostView) {
   if (mode.kind === "discover") return "For you";
   if (mode.kind === "format") return `${FORMAT_LABEL[mode.format].emoji} ${FORMAT_LABEL[mode.format].plural}`;

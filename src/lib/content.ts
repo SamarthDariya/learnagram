@@ -10,9 +10,12 @@ import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "./feed"
  * seen and saved posts still open offline.
  */
 
-/** v2: posts carry conceptId and creator (#18); v1 entries are dropped */
-const CACHE_KEY = "learnagram:posts:v2";
-const OLD_CACHE_KEYS = ["learnagram:posts:v1"];
+/**
+ * Bump the version whenever PostView changes shape, and list the old key below so it's deleted.
+ * v2: conceptId and creator (#18). v3: format (post formats).
+ */
+const CACHE_KEY = "learnagram:posts:v3";
+const OLD_CACHE_KEYS = ["learnagram:posts:v1", "learnagram:posts:v2"];
 /** about 1–2 KB each, so a few hundred KB at most */
 const CACHE_MAX = 300;
 const MAX_IDS_PER_REQUEST = 50;
@@ -25,7 +28,13 @@ function cache(): Map<string, PostView> {
   try {
     for (const k of OLD_CACHE_KEYS) localStorage.removeItem(k);
     const raw = localStorage.getItem(CACHE_KEY);
-    if (raw) for (const c of JSON.parse(raw) as PostView[]) if (c?.id && c.conceptId) memory.set(c.id, c);
+    if (raw)
+      for (const c of JSON.parse(raw) as PostView[]) {
+        if (!c?.id || !c.conceptId || !c.creator) continue;
+        // belt and braces: an entry from older code renders as a plain concept instead of crashing
+        if (!c.format) c.format = "concept";
+        memory.set(c.id, c);
+      }
   } catch {
     // unavailable (private mode) or corrupt: start empty
   }

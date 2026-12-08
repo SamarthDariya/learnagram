@@ -349,7 +349,7 @@ function SlideBody({
     case "explain":
       return (
         <div className={pad}>
-          <SlideLabel color={color}>{post.format === "incident" ? "What happened" : "How it works"}</SlideLabel>
+          <SlideLabel color={color}>{post.format === "incident" ? "In short" : "How it works"}</SlideLabel>
           <p className="my-auto text-[17px] leading-relaxed text-fg/95">{post.explanation}</p>
         </div>
       );

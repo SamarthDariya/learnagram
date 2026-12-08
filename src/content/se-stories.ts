@@ -333,11 +333,11 @@ print(bob)   # ?`,
       language: "python",
       code: `def withdraw(user_id, amount):
     balance = db.query(
-        "SELECT balance FROM accounts WHERE id = %s", user_id)
+        "SELECT balance FROM accounts WHERE id = %s", (user_id,))
     if balance >= amount:
         db.execute(
             "UPDATE accounts SET balance = %s WHERE id = %s",
-            balance - amount, user_id)
+            (balance - amount, user_id))
         return "ok"
     return "insufficient funds"`,
       bugLines: [2, 4, 5],
@@ -346,7 +346,7 @@ print(bob)   # ?`,
     updated = db.execute(
         """UPDATE accounts SET balance = balance - %s
            WHERE id = %s AND balance >= %s""",
-        amount, user_id, amount)
+        (amount, user_id, amount))
     return "ok" if updated.rowcount == 1 else "insufficient funds"`,
     },
     takeaway: "Make check-and-update atomic: put the condition in the UPDATE, or lock the row with SELECT … FOR UPDATE.",

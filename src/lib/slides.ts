@@ -36,7 +36,7 @@ function body(p: PostView): Slide[] {
       const s = p.incident!;
       return [
         { kind: "explain" },
-        { kind: "timeline", label: `What happened · ${s.when}`, items: s.timeline },
+        { kind: "timeline", label: `Timeline · ${s.when}`, items: s.timeline },
         { kind: "text", label: "Root cause", body: s.rootCause },
         { kind: "text", label: "How they fixed it", body: s.fix },
         { kind: "list", label: "Lessons", items: s.lessons, source: s.source },

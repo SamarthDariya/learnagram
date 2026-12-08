@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
+    "content:seed": "tsx --conditions=react-server scripts/seedContent.ts",
     "db:studio": "drizzle-kit studio",
     "metrics": "tsx scripts/metrics.ts",
     "test": "vitest run"

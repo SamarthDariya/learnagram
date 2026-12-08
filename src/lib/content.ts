@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { PostFormat, PostView, TopicId, TrackId } from "@/content/types";
+import type { FormatCard, PostView, TopicId, TrackId } from "@/content/types";
 import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "./feed";
 
 /**
@@ -12,10 +12,10 @@ import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "./feed"
 
 /**
  * Bump the version whenever PostView changes shape, and list the old key below so it's deleted.
- * v2: conceptId and creator (#18). v3: format (post formats).
+ * v2: conceptId and creator (#18). v3: format (post formats). v4: blocks and format cards (#11).
  */
-const CACHE_KEY = "learnagram:posts:v3";
-const OLD_CACHE_KEYS = ["learnagram:posts:v1", "learnagram:posts:v2"];
+const CACHE_KEY = "learnagram:posts:v4";
+const OLD_CACHE_KEYS = ["learnagram:posts:v1", "learnagram:posts:v2", "learnagram:posts:v3", "learnagram:summary:v2:se", "learnagram:summary:v2:jee"];
 /** about 1–2 KB each, so a few hundred KB at most */
 const CACHE_MAX = 300;
 const MAX_IDS_PER_REQUEST = 50;
@@ -30,9 +30,8 @@ function cache(): Map<string, PostView> {
     const raw = localStorage.getItem(CACHE_KEY);
     if (raw)
       for (const c of JSON.parse(raw) as PostView[]) {
-        if (!c?.id || !c.conceptId || !c.creator) continue;
-        // belt and braces: an entry from older code renders as a plain concept instead of crashing
-        if (!c.format) c.format = "concept";
+        // belt and braces: skip anything not in the current shape instead of crashing
+        if (!c?.id || !c.conceptId || !c.creator || !c.format?.id || !Array.isArray(c.blocks)) continue;
         memory.set(c.id, c);
       }
   } catch {
@@ -154,13 +153,13 @@ export async function searchPosts(track: TrackId, q: string): Promise<SearchHit[
 export interface Summary {
   topics: Partial<Record<TopicId, { total: number; done: number }>>;
   paths: Record<string, { total: number; done: number }>;
-  formats: Partial<Record<PostFormat, number>>;
+  formats: (FormatCard & { count: number })[];
   due: number;
 }
 
 /** Topic counts and reviews due. Falls back to the last answer when offline. */
 export async function fetchSummary(input: FeedInput): Promise<Summary | null> {
-  const key = `learnagram:summary:v2:${input.track}`;
+  const key = `learnagram:summary:v3:${input.track}`;
   try {
     const s = await json<Summary>("/api/content/summary", post({ track: input.track, seen: input.seen, due: input.due }));
     try {

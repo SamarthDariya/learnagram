@@ -118,21 +118,130 @@ export interface Concept {
   related?: string[];
 }
 
-/**
- * How a post tells its story. Each format has its own fixed slide template (src/lib/slides.ts):
- *  concept      hook → diagram → how it works → example → takeaway → quick check
- *  incident     hook → what happened → timeline → root cause → fix → lessons → quick check
- *  case-study   hook → the problem → numbers → what they did → result → takeaway → quick check
- *  spot-the-bug hook → the code → the bug → the fix → takeaway → quick check
- *  versus       hook → side by side → when to pick which → the trap → takeaway → quick check
- */
-export type PostFormat = "concept" | "incident" | "case-study" | "spot-the-bug" | "versus";
-
 /** A public write-up a real-world post is based on. We retell in our own words and link it. */
 export interface Source {
   title: string;
   url: string;
 }
+
+/* ───────────── Blocks and templates (#11) ─────────────
+ * A post is: cover (hook) → its blocks, one slide each → quick check.
+ * A format is a template: which blocks a post needs, in what order. Built-in formats live in
+ * src/content/templates.ts; new formats (and later creator-made ones) are just new templates.
+ * The renderer only knows block types, so a new block type is the only thing that needs code.
+ */
+
+export type Block =
+  /** shows the post's summary */
+  | { type: "summary"; label: string }
+  /** shows the post's takeaway, big */
+  | { type: "takeaway" }
+  | { type: "text"; label: string; body: string; showSource?: boolean }
+  | { type: "list"; label: string; items: string[]; showSource?: boolean }
+  | { type: "timeline"; label: string; items: { time: string; event: string }[] }
+  | { type: "stats"; label: string; items: { value: string; label: string }[] }
+  /** language "text" shows preformatted text (worked numbers, outputs) */
+  | { type: "code"; label: string; language: string; code: string; highlight?: number[]; note?: string }
+  | { type: "compare"; label: string; sides: { name: string; points: string[] }[] }
+  | { type: "choice"; label: string; options: { name: string; text: string }[] }
+  /** an animated diagram drawn in code (src/visuals), one caption per step */
+  | { type: "diagram"; scene: SceneId; steps: string[] }
+  | { type: "image"; src: string; alt: string; caption?: string }
+  | { type: "video"; src: string; alt: string; poster?: string };
+
+export type BlockType = Block["type"];
+
+/** One position in a template. */
+export interface TemplateSlot {
+  type: BlockType;
+  /** default label shown in the editor and used for new posts */
+  label?: string;
+  optional?: boolean;
+  /** may appear several times in a row */
+  repeat?: boolean;
+  /** for list/timeline/stats/compare/choice: how many items */
+  minItems?: number;
+  maxItems?: number;
+  /** help text for whoever fills it in */
+  hint?: string;
+}
+
+export interface PostTemplate {
+  /** "concept", "incident", … ; posts store it as templateId */
+  id: string;
+  name: string;
+  plural: string;
+  emoji: string;
+  /** small line on the cover, e.g. "A real outage, retold" */
+  coverHint: string;
+  slots: TemplateSlot[];
+  /** real-world posts must link the write-up they retell */
+  requiresSource: boolean;
+  /** built in = owned by the code (src/content/templates.ts) */
+  builtIn: boolean;
+}
+
+/** draft → in_review → published, or rejected. Only published posts are served. */
+export type PostStatus = "draft" | "in_review" | "published" | "rejected";
+
+export interface Post {
+  /** never changes once published: users' saves and progress refer to it */
+  id: string;
+  conceptId: string;
+  creatorId: string;
+  templateId: string;
+  status: PostStatus;
+  /** bumped on every change after publishing; mistake reports record it */
+  version: number;
+  difficulty: Difficulty;
+  /** short question or statement on the cover */
+  hook: string;
+  /** ~50–120 words: the "how it works" text for concepts, the short summary for stories (detail sheet, search) */
+  summary: string;
+  /** one sentence */
+  takeaway: string;
+  question?: QuickCheck;
+  /** longer explanation shown in "Teach me more" */
+  deeper?: string;
+  blocks: Block[];
+  source?: Source;
+}
+
+/** What the phone needs to know about a post's format. */
+export type FormatCard = Pick<PostTemplate, "id" | "name" | "plural" | "emoji" | "coverHint">;
+
+/** The public part of a creator, sent with each post. */
+export type CreatorCard = Pick<Creator, "id" | "handle" | "name" | "kind" | "verified" | "avatar">;
+
+/**
+ * What the phone receives: a published post joined with its concept and creator.
+ * prerequisites/related are post ids (the post shown for each linked concept).
+ */
+export interface PostView extends Omit<Post, "status" | "creatorId" | "templateId"> {
+  format: FormatCard;
+  title: string;
+  topic: TopicId;
+  creator: CreatorCard;
+  prerequisites?: string[];
+  related?: string[];
+}
+
+/** A creator's ordered course through their own posts. */
+export interface LearningPath {
+  id: string;
+  creatorId: string;
+  name: string;
+  topic: TopicId;
+  description: string;
+  postIds: string[];
+}
+
+/* ───────────── Seed authoring (src/content/*.ts files) ─────────────
+ * The content files written before the database use these per-format shapes;
+ * src/content/catalog.ts converts them into blocks. New content is added in the Studio.
+ */
+
+export type SeedFormat = "concept" | "incident" | "case-study" | "spot-the-bug" | "versus";
 
 export interface IncidentStory {
   company: string;
@@ -182,62 +291,3 @@ export interface Versus {
   trap: string;
 }
 
-/** draft → in_review → published, or rejected. Only published posts are served. */
-export type PostStatus = "draft" | "in_review" | "published" | "rejected";
-
-export interface Post {
-  /** never changes once published: users' saves and progress refer to it */
-  id: string;
-  conceptId: string;
-  creatorId: string;
-  status: PostStatus;
-  /** bumped on every fix after publishing; mistake reports record it */
-  version: number;
-  /** defaults to "concept" in the content files */
-  format: PostFormat;
-  difficulty: Difficulty;
-  /** short question or statement that opens the card */
-  hook: string;
-  /** ~50–120 words. For stories: the short summary (detail sheet, search). */
-  explanation: string;
-  /** concept posts: required (checked by tests) */
-  example?: { kind: "code" | "text"; content: string };
-  incident?: IncidentStory;
-  caseStudy?: CaseStudy;
-  bug?: BugHunt;
-  versus?: Versus;
-  /** one sentence */
-  takeaway: string;
-  question?: QuickCheck;
-  /** longer explanation shown in "Teach me more" */
-  deeper?: string;
-  /** PRD card field 5: diagram / animation, drawn in code (LearnAgram posts only) */
-  visual?: Visual;
-  /** image/video slides (creator uploads, later) */
-  media?: MediaItem[];
-}
-
-/** The public part of a creator, sent with each post. */
-export type CreatorCard = Pick<Creator, "id" | "handle" | "name" | "kind" | "verified" | "avatar">;
-
-/**
- * What the phone receives: a published post joined with its concept and creator.
- * prerequisites/related are post ids (the post shown for each linked concept).
- */
-export interface PostView extends Omit<Post, "status" | "creatorId"> {
-  title: string;
-  topic: TopicId;
-  creator: CreatorCard;
-  prerequisites?: string[];
-  related?: string[];
-}
-
-/** A creator's ordered course through their own posts. */
-export interface LearningPath {
-  id: string;
-  creatorId: string;
-  name: string;
-  topic: TopicId;
-  description: string;
-  postIds: string[];
-}

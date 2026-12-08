@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PHYSICS_SCENES } from "@/visuals/physics";
 import { SE_SCENES } from "@/visuals/scenes";
-import { CONCEPTS, CREATORS, OFFICIAL_CREATOR_ID, POSTS } from "./catalog";
+import { CONCEPTS, CREATORS, OFFICIAL_CREATOR_ID, POSTS, TEMPLATES } from "./catalog";
+import { postProblems } from "./postRules";
 import PUBLISHED_IDS from "./published-posts.json";
 import { PATHS, SUBJECTS, TOPICS, trackOfTopic } from "./topics";
 
@@ -56,28 +57,14 @@ describe("concepts and posts", () => {
     for (const p of POSTS) if (p.status === "published") expect(listed, `add "${p.id}" to src/content/published-posts.json`).toContain(p.id);
   });
 
-  it("gives every post the content its format needs", () => {
-    const https = (url: string) => expect(url, "source must be an https link").toMatch(/^https:\/\//);
+  it("passes the post rules of its template (the same check the Studio and import use)", () => {
+    const templates = new Map(TEMPLATES.map((t) => [t.id, t]));
+    for (const p of POSTS) expect(postProblems(p, templates.get(p.templateId)), p.id).toEqual([]);
+  });
+
+  it("only seeds real-world stories that link their https source", () => {
     for (const p of POSTS) {
-      const has = { concept: !!p.example, incident: !!p.incident, "case-study": !!p.caseStudy, "spot-the-bug": !!p.bug, versus: !!p.versus };
-      expect(has[p.format], `${p.id} is a ${p.format} post`).toBe(true);
-      // exactly one format's content, so a post can't render as two templates
-      expect(Object.values(has).filter(Boolean).length, p.id).toBe(1);
-      if (p.incident) {
-        https(p.incident.source.url);
-        expect(p.incident.timeline.length, p.id).toBeGreaterThanOrEqual(3);
-        expect(p.incident.lessons.length, p.id).toBeGreaterThanOrEqual(2);
-      }
-      if (p.caseStudy) {
-        https(p.caseStudy.source.url);
-        expect(p.caseStudy.numbers.length, p.id).toBeGreaterThanOrEqual(2);
-        expect(p.caseStudy.numbers.length, p.id).toBeLessThanOrEqual(4);
-      }
-      if (p.bug) {
-        const lines = p.bug.code.split("\n").length;
-        for (const n of p.bug.bugLines) expect(n >= 1 && n <= lines, `${p.id}: bug line ${n}`).toBe(true);
-        expect(p.bug.fixed).not.toBe(p.bug.code);
-      }
+      if (p.templateId === "incident" || p.templateId === "case-study") expect(p.source?.url, p.id).toMatch(/^https:\/\//);
     }
   });
 
@@ -91,11 +78,12 @@ describe("concepts and posts", () => {
   });
 
   it("gives each animated diagram exactly one caption per step", () => {
-    for (const p of POSTS) {
-      if (!p.visual) continue;
-      expect(p.visual.steps.length, p.id).toBe(SCENES[p.visual.scene].steps);
-      for (const caption of p.visual.steps) expect(caption.length, `${p.id}: "${caption}"`).toBeLessThanOrEqual(110);
-    }
+    for (const p of POSTS)
+      for (const b of p.blocks) {
+        if (b.type !== "diagram") continue;
+        expect(b.steps.length, p.id).toBe(SCENES[b.scene].steps);
+        for (const caption of b.steps) expect(caption.length, `${p.id}: "${caption}"`).toBeLessThanOrEqual(110);
+      }
   });
 
   it("has a valid quick-check answer on every post", () => {

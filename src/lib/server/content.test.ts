@@ -4,9 +4,10 @@ import { PATHS, trackOfTopic } from "@/content/topics";
 import type { SceneId } from "@/content/types";
 import type { FeedInput } from "@/lib/feed";
 import { SCENE_GROUP } from "@/visuals/registry";
-import { feedPage, getPosts, PAGE_SIZE, search, summary } from "./content";
+import { feedPage, getPosts, indexCatalog, overlaySeed, PAGE_SIZE, search, seedCatalog, summary } from "./content";
 import { parseFeedRequest } from "./contentInput";
 
+const ix = indexCatalog(seedCatalog());
 const fresh = (track: FeedInput["track"]): FeedInput => ({ track, level: 2, interests: [], seen: [], known: [], due: [] });
 
 function wholeFeed(input: FeedInput, seed: number) {
@@ -14,7 +15,7 @@ function wholeFeed(input: FeedInput, seed: number) {
   let offset: number | null = 0;
   let total = 0;
   while (offset !== null) {
-    const page = feedPage({ kind: "discover" }, input, seed, offset);
+    const page = feedPage(ix, { kind: "discover" }, input, seed, offset);
     expect(page.items.length).toBeLessThanOrEqual(PAGE_SIZE);
     ids.push(...page.items.map((i) => i.post.id));
     total = page.total;
@@ -31,7 +32,7 @@ describe("feed pages", () => {
       // one post per concept, and every concept of the track appears
       expect(ids.length).toBe(total);
       expect(new Set(ids).size).toBe(ids.length);
-      expect(new Set(getPosts(ids).map((p) => p.conceptId))).toEqual(new Set(inTrack.map((c) => c.id)));
+      expect(new Set(getPosts(ix, ids).map((p) => p.conceptId))).toEqual(new Set(inTrack.map((c) => c.id)));
       expect(ids.length).toBe(inTrack.length);
     }
   });
@@ -43,14 +44,14 @@ describe("feed pages", () => {
   it("puts due reviews in and leaves known posts out", () => {
     const quiz = POSTS.filter((p) => p.question && trackOfTopic(CONCEPTS.find((c) => c.id === p.conceptId)!.topic) === "jee");
     const [dueOne, knownOne] = quiz;
-    const page = feedPage({ kind: "discover" }, { ...fresh("jee"), seen: [dueOne.conceptId], due: [dueOne.conceptId], known: [knownOne.conceptId] }, 1, 0, 30);
+    const page = feedPage(ix, { kind: "discover" }, { ...fresh("jee"), seen: [dueOne.conceptId], due: [dueOne.conceptId], known: [knownOne.conceptId] }, 1, 0, 30);
     expect(page.items.find((i) => i.post.id === dueOne.id)?.review).toBe(true);
     expect(page.items.some((i) => i.post.id === knownOne.id)).toBe(false);
   });
 
   it("returns a whole path in one page", () => {
     const path = PATHS[0];
-    const page = feedPage({ kind: "path", pathId: path.id }, fresh(trackOfTopic(path.topic)), 1, 0);
+    const page = feedPage(ix, { kind: "path", pathId: path.id }, fresh(trackOfTopic(path.topic)), 1, 0);
     expect(page.items.map((i) => i.post.id)).toEqual(path.postIds);
     expect(page.next).toBeNull();
   });
@@ -59,26 +60,26 @@ describe("feed pages", () => {
 describe("content lookups", () => {
   it("returns posts by id in order and skips unknown ids", () => {
     const [a, b] = POSTS;
-    expect(getPosts([b.id, "no-such-post", a.id]).map((c) => c.id)).toEqual([b.id, a.id]);
+    expect(getPosts(ix, [b.id, "no-such-post", a.id]).map((c) => c.id)).toEqual([b.id, a.id]);
   });
 
   it("searches only the chosen track", () => {
-    expect(search("jee", "gauss").map((h) => h.id)).toContain("gauss-law");
-    expect(search("se", "gauss")).toEqual([]);
-    expect(search("jee", "   ")).toEqual([]);
+    expect(search(ix, "jee", "gauss").map((h) => h.id)).toContain("gauss-law");
+    expect(search(ix, "se", "gauss")).toEqual([]);
+    expect(search(ix, "jee", "   ")).toEqual([]);
   });
 
   it("joins each post with its concept and creator, and links posts", () => {
-    const [v] = getPosts(["coulombs-law"]);
+    const [v] = getPosts(ix, ["coulombs-law"]);
     expect(v.title).toBe("Coulomb's law");
     expect(v.topic).toBe("electrostatics");
     expect(v.creator.handle).toBe("learnagram");
     expect(v).not.toHaveProperty("status");
-    for (const id of [...(v.related ?? []), ...(v.prerequisites ?? [])]) expect(getPosts([id])).toHaveLength(1);
+    for (const id of [...(v.related ?? []), ...(v.prerequisites ?? [])]) expect(getPosts(ix, [id])).toHaveLength(1);
   });
 
   it("counts topics, paths and due reviews for a track", () => {
-    const s = summary("jee", ["coulombs-law", "load-balancer"], ["coulombs-law", "load-balancer"]);
+    const s = summary(ix, "jee", ["coulombs-law", "load-balancer"], ["coulombs-law", "load-balancer"]);
     expect(s.topics.electrostatics?.done).toBe(1);
     expect(s.topics.backend).toBeUndefined();
     expect(s.due).toBe(1);
@@ -106,7 +107,7 @@ describe("feed request validation", () => {
 
 describe("diagram code split", () => {
   it("can load every scene a post uses", async () => {
-    const used = new Set(POSTS.flatMap((p) => (p.visual ? [p.visual.scene] : [])));
+    const used = new Set(POSTS.flatMap((p) => (p.blocks.flatMap((b) => (b.type === "diagram" ? [b.scene] : [])))));
     for (const id of Object.keys(SCENE_GROUP) as SceneId[]) {
       const group = await SCENE_GROUP[id]();
       expect(group[id], id).toBeDefined();
@@ -120,7 +121,7 @@ describe("post formats", () => {
   it("never puts two stories of the same format back to back in a fresh feed", () => {
     for (const seed of [1, 2, 3, 42, 99]) {
       const { ids } = wholeFeed(fresh("se"), seed);
-      const formats = getPosts(ids).map((p) => p.format);
+      const formats = getPosts(ix, ids).map((p) => p.format.id);
       for (let i = 1; i < formats.length; i++) {
         if (formats[i] !== "concept") expect(formats[i], `seed ${seed}, position ${i}`).not.toBe(formats[i - 1]);
       }
@@ -128,38 +129,89 @@ describe("post formats", () => {
   });
 
   it("has a feed per format within the track", () => {
-    const page = feedPage({ kind: "format", format: "incident" }, fresh("se"), 1, 0, 30);
+    const page = feedPage(ix, { kind: "format", format: "incident" }, fresh("se"), 1, 0, 30);
     expect(page.items.length).toBeGreaterThan(0);
-    expect(page.items.every((i) => i.post.format === "incident")).toBe(true);
-    expect(feedPage({ kind: "format", format: "incident" }, fresh("jee"), 1, 0).items).toEqual([]);
+    expect(page.items.every((i) => i.post.format.id === "incident")).toBe(true);
+    expect(feedPage(ix, { kind: "format", format: "incident" }, fresh("jee"), 1, 0).items).toEqual([]);
   });
 
   it("counts formats per track", () => {
-    const s = summary("se", [], []);
-    expect(s.formats.incident).toBe(3);
-    expect(s.formats["spot-the-bug"]).toBe(3);
-    expect(summary("jee", [], []).formats.incident).toBeUndefined();
+    const s = summary(ix, "se", [], []);
+    const count = (id: string) => s.formats.find((f) => f.id === id)?.count;
+    expect(count("incident")).toBe(3);
+    expect(count("spot-the-bug")).toBe(3);
+    // stories lead the Explore chips; plain concepts come last
+    expect(s.formats.at(-1)?.id).toBe("concept");
+    expect(s.formats[0]).toMatchObject({ emoji: expect.any(String), plural: expect.any(String) });
+    expect(summary(ix, "jee", [], []).formats.map((f) => f.id)).toEqual(["concept"]);
   });
 
-  it("accepts format feeds and rejects unknown formats", () => {
+  it("accepts format feeds by template id and rejects malformed ids", () => {
     const base = { input: fresh("se"), seed: 1, offset: 0 };
     expect(parseFeedRequest({ ...base, mode: { kind: "format", format: "versus" } })?.mode).toEqual({ kind: "format", format: "versus" });
-    expect(parseFeedRequest({ ...base, mode: { kind: "format", format: "memes" } })).toBeNull();
+    expect(parseFeedRequest({ ...base, mode: { kind: "format", format: "Not An Id!" } })).toBeNull();
+    // formats are data now, so an unknown one is just an empty feed
+    expect(feedPage(ix, { kind: "format", format: "memes" }, fresh("se"), 1, 0).items).toEqual([]);
   });
 });
 
 describe("format mixing with reviews", () => {
   it("doesn't put a review next to a new post of the same format", () => {
     // every story with a quiz is due for review; the rest are new
-    const stories = POSTS.filter((p) => p.format !== "concept" && p.question);
+    const stories = POSTS.filter((p) => p.templateId !== "concept" && p.question);
     const input = { ...fresh("se"), seen: stories.map((p) => p.conceptId), due: stories.map((p) => p.conceptId) };
     for (const seed of [1, 5, 9, 13]) {
-      const page = feedPage({ kind: "discover" }, input, seed, 0, 30);
-      const formats = page.items.map((i) => i.post.format);
+      const page = feedPage(ix, { kind: "discover" }, input, seed, 0, 30);
+      const formats = page.items.map((i) => i.post.format.id);
       expect(page.items.some((i) => i.review)).toBe(true);
       for (let i = 1; i < formats.length; i++) {
         if (formats[i] !== "concept") expect(formats[i], `seed ${seed}, position ${i}`).not.toBe(formats[i - 1]);
       }
     }
+  });
+});
+
+describe("content files over the database (PR previews, before the seed runs)", () => {
+  const files = seedCatalog();
+  const [a, b, c] = files.posts;
+  const stored = (posts: typeof files.posts, versions: [string, number][]) => ({ ...files, posts, versions: new Map(versions) });
+  const ids = (cat: ReturnType<typeof overlaySeed>) => new Set(cat.posts.map((p) => p.id));
+
+  it("shows every file post on an empty database", () => {
+    expect(ids(overlaySeed(stored([], []), files))).toEqual(new Set(files.posts.filter((p) => p.status === "published").map((p) => p.id)));
+  });
+
+  it("changes nothing once the seed has run", () => {
+    const seeded = stored(files.posts, files.posts.map((p) => [p.id, p.version]));
+    expect(overlaySeed(seeded, files).posts).toEqual(files.posts);
+  });
+
+  it("takes a file fix with a higher version, keeps a newer database edit", () => {
+    const fixed = { ...files, posts: files.posts.map((p) => (p.id === a.id ? { ...p, hook: "file fix", version: p.version + 1 } : p)) };
+    const edited = { ...b, hook: "studio edit", version: b.version + 1 };
+    const db = stored([a, edited, c], [[a.id, a.version], [b.id, edited.version], [c.id, c.version]]);
+    const out = new Map(overlaySeed(db, fixed).posts.map((p) => [p.id, p]));
+    expect(out.get(a.id)?.hook).toBe("file fix");
+    expect(out.get(b.id)?.hook).toBe("studio edit");
+  });
+
+  it("doesn't bring back a post unpublished in the database, and retires one whose file says so", () => {
+    // a: unpublished in the Studio (not served, same version); b: retired in the files with a version bump
+    const retired = { ...files, posts: files.posts.map((p) => (p.id === b.id ? { ...p, status: "rejected" as const, version: p.version + 1 } : p)) };
+    const db = stored(files.posts.filter((p) => p.id !== a.id), files.posts.map((p) => [p.id, p.version]));
+    const out = ids(overlaySeed(db, retired));
+    expect(out.has(a.id)).toBe(false);
+    expect(out.has(b.id)).toBe(false);
+    expect(out.has(c.id)).toBe(true);
+  });
+
+  it("keeps posts that only exist in the database (made in the Studio)", () => {
+    const studio = { ...a, id: "studio-only-post" };
+    expect(ids(overlaySeed(stored([...files.posts, studio], [[studio.id, 1]]), files)).has("studio-only-post")).toBe(true);
+  });
+
+  it("uses the files' concepts", () => {
+    const db = { ...stored(files.posts, []), concepts: files.concepts.map((k) => ({ ...k, title: "old title" })) };
+    expect(overlaySeed(db, files).concepts.find((k) => k.id === a.conceptId)?.title).toBe(files.concepts.find((k) => k.id === a.conceptId)?.title);
   });
 });

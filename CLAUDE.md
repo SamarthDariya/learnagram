@@ -16,6 +16,7 @@ Read this file before changing architecture, adding dependencies or adding infra
 - **Next and later:** GitHub issues on the project board (https://github.com/users/SamarthDariya/projects/1). `TODO.md` lists what shipped.
 - **Phase 3 (in progress):** Instagram-style posts. Each concept is a post you swipe sideways through (`src/lib/slides.ts`, `src/components/Post.tsx`).
   Visuals and "video" are drawn in code: SVG scenes in `src/visuals/scenes.tsx`, built from `src/visuals/kit.tsx`, played step by step by `Reel.tsx`.
+  Diagram code is split per subject and loaded on demand through `src/visuals/registry.ts`; a new scene must be listed there.
   Real image/video files (`Concept.media`) and creator `author`s are supported by the feed but come later with the creator platform.
 - **Tracks:** `se` (software engineering) and `jee` (JEE Class 12, Physics first). Each topic belongs to a track (`src/content/topics.ts`);
   the user's `track` is a synced setting, and "For you", Explore and Progress show only that track. JEE posts live in `src/content/jee-physics.ts`,
@@ -53,6 +54,17 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
   Exception (owner's decision, 2026-12-07): JEE posts ship after Claude's own checks and are fixed from user reports ("Report a mistake",
   listed by `npm run metrics`). Every number in a JEE post must be recomputed in `src/content/jee-physics.test.ts`.
 - **Phone first.** Test on phone-sized screens (about 360–390px wide) and respect safe-area insets.
+
+## Content loading rules
+
+- **Posts never ship in the page's JavaScript.** Only the server imports `src/content/concepts.ts`, through `src/lib/server/content.ts`.
+  The phone fetches them from `/api/content/*` (feed pages, posts by id, search, topic counts) via `src/lib/content.ts`.
+  Client code must not import `@/content/concepts`; the small lists in `src/content/topics.ts` (tracks, topics, paths) are fine.
+- **The feed is ordered on the server** by the pure `buildFeed` in `src/lib/feed.ts`. The phone sends a snapshot of what it needs
+  (track, level, seen, known, due) taken when the feed starts, the same for every page, so pages line up.
+- **Offline:** every post received is kept in a small localStorage cache; when the server can't be reached, the same `buildFeed`
+  runs over the cached posts.
+- When content moves to Postgres (#11), only `src/lib/server/content.ts` changes.
 
 ## Data rules
 

@@ -1,21 +1,24 @@
 "use client";
 
-import { conceptById } from "@/content/concepts";
 import { topicById } from "@/content/topics";
-import type { Concept } from "@/content/types";
+import { usePosts } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { BookmarkIcon } from "./icons";
 import { TOPIC_COLOR } from "./topicStyle";
 
 export function SavedView({ onOpenConcept }: { onOpenConcept: (id: string) => void }) {
   const { state } = useStore();
-  const saved = state.bookmarks.map(conceptById).filter((c): c is Concept => !!c);
+  const { posts: saved, loading } = usePosts(state.bookmarks);
 
   return (
     <div className="no-scrollbar h-full overflow-y-auto px-4 pt-4 pb-6">
       <div className="mx-auto max-w-xl">
         <h1 className="mb-4 text-2xl font-bold">Saved</h1>
-        {saved.length === 0 ? (
+        {saved.length === 0 && loading ? (
+          <div className="flex justify-center py-16" role="status" aria-label="Loading saved posts">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-accent" />
+          </div>
+        ) : saved.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center text-muted">
             <BookmarkIcon className="h-10 w-10" />
             <p>Nothing saved yet. Tap the bookmark on any card to keep it here.</p>

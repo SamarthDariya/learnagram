@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Visual } from "@/content/types";
 import { DOUBLE_TAP_MS } from "@/lib/gestures";
-import { SCENES } from "@/visuals/scenes";
-
+import { useScene } from "@/visuals/registry";
 
 /** How long each step of a reel stays on screen. */
 const STEP_MS = 3200;
@@ -14,7 +13,8 @@ const STEP_MS = 3200;
  * Tap to pause or resume; tap again at the end to replay.
  */
 export function Reel({ visual, color, active }: { visual: Visual; color: string; active: boolean }) {
-  const { Scene } = SCENES[visual.scene];
+  // diagram code loads with the post; until then the captions still play
+  const Scene = useScene(visual.scene)?.Scene;
   const last = visual.steps.length - 1;
   const [step, setStep] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -99,7 +99,7 @@ export function Reel({ visual, color, active }: { visual: Visual; color: string;
         className="relative min-h-0 flex-1 cursor-pointer"
         aria-label={done ? "Replay" : paused ? "Play" : "Pause"}
       >
-        {active && <Scene step={step} color={color} />}
+        {active && Scene && <Scene step={step} color={color} />}
         {(paused || done) && (
           <span className="anim-fade absolute right-1 bottom-1 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white">
             {done ? "↻ Replay" : "▶ Play"}

@@ -1,0 +1,14 @@
+import { NextResponse } from "next/server";
+import { search } from "@/lib/server/content";
+import { parseTrack } from "@/lib/server/contentInput";
+
+/** Explore search: /api/content/search?track=jee&q=gauss */
+export async function GET(req: Request) {
+  const params = new URL(req.url).searchParams;
+  const track = parseTrack(params.get("track"));
+  if (!track) return NextResponse.json({ error: "invalid_track" }, { status: 400 });
+  return NextResponse.json(
+    { hits: search(track, params.get("q") ?? "") },
+    { headers: { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=86400" } },
+  );
+}

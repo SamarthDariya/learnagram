@@ -1,11 +1,9 @@
 "use client";
 
-import type { SceneId } from "@/content/types";
-import { Appear, Arrow, Badge, Label, Node, Packet, SceneSvg, useProgress, type SceneProps } from "./kit";
-import { PHYSICS_SCENES } from "./physics";
+import { Appear, Arrow, Badge, Label, Node, Packet, SceneSvg, useProgress, type SceneDef, type SceneProps } from "./kit";
 
 /**
- * Diagrams drawn in code, one per SceneId. Each scene shows what happens at each step;
+ * Software engineering diagrams drawn in code. Each scene shows what happens at each step;
  * the captions live with the concept (Concept.visual.steps) and must have `steps` entries.
  */
 
@@ -229,12 +227,11 @@ function RateLimiter({ step, color }: SceneProps) {
   );
 }
 
-export const SCENES: Record<SceneId, { steps: number; Scene: (p: SceneProps) => React.ReactElement }> = {
+export const SE_SCENES = {
   "http-request": { steps: 4, Scene: HttpRequest },
   "load-balancer": { steps: 4, Scene: LoadBalancer },
   "cache-aside": { steps: 5, Scene: CacheAside },
   "db-index": { steps: 4, Scene: DbIndex },
   "message-queue": { steps: 4, Scene: MessageQueue },
   "rate-limiter": { steps: 4, Scene: RateLimiter },
-  ...PHYSICS_SCENES,
-};
+} satisfies Record<string, SceneDef>;

@@ -1,7 +1,12 @@
-import { CONCEPTS, conceptById } from "@/content/concepts";
 import { PATHS, topicById, trackOfTopic } from "@/content/topics";
-import type { Concept, TopicId } from "@/content/types";
-import type { UserState } from "./store";
+import type { Concept, Difficulty, TopicId, TrackId } from "@/content/types";
+import type { UserState } from "./state";
+
+/**
+ * Feed ordering. Pure: it runs on the server over every post (src/lib/server/content.ts)
+ * and on the phone over cached posts when offline. It never imports the content itself,
+ * so the posts stay out of the page's JavaScript.
+ */
 
 export type FeedMode =
   | { kind: "discover" }
@@ -30,13 +35,40 @@ function shuffle<T>(arr: T[], seed: number): T[] {
   return a;
 }
 
+/** What the feed needs to know about the user. Sent by the phone with each page request. */
+export interface FeedInput {
+  track: TrackId;
+  level: Difficulty;
+  interests: TopicId[];
+  /** posts the user has seen */
+  seen: string[];
+  /** posts marked "I know this" */
+  known: string[];
+  /** posts with a review due now */
+  due: string[];
+}
+
+export function feedInputFrom(state: UserState, now = Date.now()): FeedInput {
+  return {
+    track: state.track,
+    level: state.level,
+    interests: state.interests,
+    seen: Object.keys(state.progress),
+    known: state.known,
+    due: Object.entries(state.progress)
+      .filter(([, p]) => p.due !== undefined && p.due <= now)
+      .map(([id]) => id),
+  };
+}
+
 /**
  * V1 sequencing (PRD §13 "initial algorithm"):
  *  level + topic + difficulty + previously seen + known + due reviews.
  */
-export function buildFeed(mode: FeedMode, state: UserState, seed: number): FeedItem[] {
+export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: Concept[]): FeedItem[] {
+  const byId = new Map(all.map((c) => [c.id, c]));
   if (mode.kind === "single") {
-    const c = conceptById(mode.conceptId);
+    const c = byId.get(mode.conceptId);
     return c ? [{ concept: c, review: false }] : [];
   }
 
@@ -44,37 +76,35 @@ export function buildFeed(mode: FeedMode, state: UserState, seed: number): FeedI
     const path = PATHS.find((p) => p.id === mode.pathId);
     if (!path) return [];
     return path.conceptIds
-      .map((id) => conceptById(id))
+      .map((id) => byId.get(id))
       .filter((c): c is Concept => !!c)
       .map((concept) => ({ concept, review: false }));
   }
 
-  const now = Date.now();
-  const known = new Set(state.known);
+  const known = new Set(input.known);
+  const seen = new Set(input.seen);
+  const due = new Set(input.due);
   // "For you" shows only the user's track; a chosen topic shows that topic.
-  let pool = CONCEPTS.filter((c) => trackOfTopic(c.topic) === state.track);
-  if (mode.kind === "topic") pool = CONCEPTS.filter((c) => c.topic === mode.topic);
+  let pool = all.filter((c) => trackOfTopic(c.topic) === input.track);
+  if (mode.kind === "topic") pool = all.filter((c) => c.topic === mode.topic);
 
   // Spaced repetition: concepts with a quick-check that are due come back.
-  const reviews = pool.filter((c) => {
-    const p = state.progress[c.id];
-    return c.question && p?.due && p.due <= now;
-  });
+  const reviews = pool.filter((c) => c.question && due.has(c.id));
   const reviewIds = new Set(reviews.map((c) => c.id));
 
-  const unseen = pool.filter((c) => !state.progress[c.id] && !known.has(c.id));
+  const unseen = pool.filter((c) => !seen.has(c.id) && !known.has(c.id));
   // Prefer concepts at or slightly above the user's level, then the rest.
-  const atLevel = unseen.filter((c) => c.difficulty <= state.level + 1);
-  const aboveLevel = unseen.filter((c) => c.difficulty > state.level + 1);
+  const atLevel = unseen.filter((c) => c.difficulty <= input.level + 1);
+  const aboveLevel = unseen.filter((c) => c.difficulty > input.level + 1);
 
   // Closest to the user's level first; within that, chosen interests first (discover only).
-  const interests = new Set(mode.kind === "discover" ? state.interests : []);
-  const rank = (c: Concept) => Math.abs(c.difficulty - state.level) * 2 + (interests.has(c.topic) ? 0 : 1);
+  const interests = new Set(mode.kind === "discover" ? input.interests : []);
+  const rank = (c: Concept) => Math.abs(c.difficulty - input.level) * 2 + (interests.has(c.topic) ? 0 : 1);
   const fresh = [...shuffle(atLevel, seed).sort((a, b) => rank(a) - rank(b)), ...shuffle(aboveLevel, seed)];
 
   // Already-seen, not-known, not-due concepts go last so the feed never dead-ends.
   const seenAgain = shuffle(
-    pool.filter((c) => state.progress[c.id] && !known.has(c.id) && !reviewIds.has(c.id)),
+    pool.filter((c) => seen.has(c.id) && !known.has(c.id) && !reviewIds.has(c.id)),
     seed + 1,
   );
 
@@ -91,9 +121,10 @@ export function buildFeed(mode: FeedMode, state: UserState, seed: number): FeedI
   return out;
 }
 
-export function feedTitle(mode: FeedMode) {
+/** Header title. A single post's title comes from the post itself once it has loaded. */
+export function feedTitle(mode: FeedMode, first?: Concept) {
   if (mode.kind === "discover") return "For you";
   if (mode.kind === "path") return PATHS.find((p) => p.id === mode.pathId)?.name ?? "Path";
-  if (mode.kind === "single") return conceptById(mode.conceptId)?.title ?? "Concept";
+  if (mode.kind === "single") return first?.title ?? "";
   return topicById(mode.topic)?.name ?? mode.topic;
 }

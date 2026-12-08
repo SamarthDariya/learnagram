@@ -1,8 +1,8 @@
 "use client";
 
-import { conceptById } from "@/content/concepts";
 import { topicById } from "@/content/topics";
 import type { Concept } from "@/content/types";
+import { usePosts } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { BookmarkIcon } from "./icons";
 import { QuickCheck } from "./QuickCheck";
@@ -13,8 +13,11 @@ export function ConceptDetail({ concept, onOpen }: { concept: Concept; onOpen: (
   const { state, toggleBookmark, recordAnswer } = useStore();
   const bookmarked = state.bookmarks.includes(concept.id);
   const color = TOPIC_COLOR[concept.topic];
-  const related = (concept.related ?? []).map(conceptById).filter((c): c is Concept => !!c);
-  const prereqs = (concept.prerequisites ?? []).map(conceptById).filter((c): c is Concept => !!c);
+  // Only titles are shown, but posts are small and this also caches them for when they're tapped.
+  const prereqIds = concept.prerequisites ?? [];
+  const { posts: links } = usePosts([...prereqIds, ...(concept.related ?? [])]);
+  const prereqs = links.filter((c) => prereqIds.includes(c.id));
+  const related = links.filter((c) => !prereqIds.includes(c.id));
 
   return (
     <div className="flex flex-col gap-4">

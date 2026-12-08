@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { conceptById } from "@/content/concepts";
+import { usePost } from "@/lib/content";
 import type { FeedMode } from "@/lib/feed";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
@@ -36,10 +36,13 @@ export function AppShell() {
     const url = new URL(window.location.href);
     const id = url.searchParams.get("c");
     if (!id) return;
-    if (conceptById(id)) setSheetId(id);
+    // the sheet opens once the post loads; an unknown id simply shows nothing
+    if (/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) setSheetId(id);
     url.searchParams.delete("c");
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, [hydrated]);
+
+  const { post: sheetConcept } = usePost(sheetId);
 
   // Register the service worker so the site is installable and works offline.
   useEffect(() => {
@@ -56,7 +59,6 @@ export function AppShell() {
     setMode(m);
     setTab("feed");
   };
-  const sheetConcept = sheetId ? conceptById(sheetId) : undefined;
 
   const views: Record<Tab, React.ReactNode> = {
     feed: (
@@ -69,10 +71,10 @@ export function AppShell() {
       />
     ),
     explore: (
-      <ExploreView onTopic={(topic) => openFeed({ kind: "topic", topic })} onPath={(pathId) => openFeed({ kind: "path", pathId })} onOpenConcept={setSheetId} />
+      <ExploreView active={tab === "explore"} onTopic={(topic) => openFeed({ kind: "topic", topic })} onPath={(pathId) => openFeed({ kind: "path", pathId })} onOpenConcept={setSheetId} />
     ),
     saved: <SavedView onOpenConcept={setSheetId} />,
-    progress: <ProgressView />,
+    progress: <ProgressView active={tab === "progress"} />,
   };
 
   return (

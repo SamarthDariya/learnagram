@@ -33,6 +33,8 @@ export function Feed({
   const [total, setTotal] = useState(0);
   const [next, setNext] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  /** the first page came from posts cached on this phone because the server couldn't be reached */
+  const [offline, setOffline] = useState(false);
   /** bumped for every new feed so answers for an old one are ignored */
   const feedId = useRef(0);
   /** What the server orders the feed by, taken once when the feed starts and sent with every
@@ -53,6 +55,7 @@ export function Feed({
     loadingPage.current = true;
     setItems(null);
     setFailed(false);
+    setOffline(false);
     fetchFeedPage(mode, input, seed, 0).then((page) => {
       if (id !== feedId.current) return;
       loadingPage.current = false;
@@ -63,6 +66,7 @@ export function Feed({
         start = i === -1 ? 0 : i;
       }
       startIndex.current = start;
+      setOffline(!!page.offline);
       setTotal(page.total);
       setNext(page.next);
       setItems(page.items);
@@ -74,6 +78,7 @@ export function Feed({
     if (loadingPage.current || next === null || !snapshot.current) return;
     const id = feedId.current;
     loadingPage.current = true;
+    setFailed(false);
     fetchFeedPage(mode, snapshot.current, seed, next).then((page) => {
       if (id !== feedId.current) return;
       loadingPage.current = false;
@@ -228,19 +233,23 @@ export function Feed({
 
         {items && !more && (
           <section className="flex h-full snap-start flex-col items-center justify-center gap-4 px-8 text-center">
-            <div className="text-5xl">{isPath ? "🏁" : "✨"}</div>
-            <h2 className="text-2xl font-bold">{isPath ? "Path complete!" : "You're all caught up"}</h2>
+            <div className="text-5xl">{offline ? "📴" : isPath ? "🏁" : "✨"}</div>
+            <h2 className="text-2xl font-bold">{offline ? "You're offline" : isPath ? "Path complete!" : "You're all caught up"}</h2>
             <p className="text-muted">
-              {total === 0
-                ? "Nothing new here right now. You've learned or marked everything in this feed."
-                : `You went through ${total} concept${total === 1 ? "" : "s"}. Come back tomorrow for reviews, or keep exploring.`}
+              {offline
+                ? total === 0
+                  ? "No posts are saved on this phone yet. Connect to the internet to load some."
+                  : `That's the ${total} post${total === 1 ? "" : "s"} saved on this phone. Connect to the internet for more.`
+                : total === 0
+                  ? "Nothing new here right now. You've learned or marked everything in this feed."
+                  : `You went through ${total} concept${total === 1 ? "" : "s"}. Come back tomorrow for reviews, or keep exploring.`}
             </p>
             <div className="flex w-full max-w-xs flex-col gap-2">
               <button onClick={onExplore} className="brand-gradient rounded-full py-3 font-semibold text-white">
                 Explore topics
               </button>
               <button onClick={() => setSeed((s) => s + 1)} className="rounded-full border border-line py-3 font-medium">
-                Shuffle and go again
+                {offline ? "Try again" : "Shuffle and go again"}
               </button>
             </div>
             {account.status === "unauthenticated" && total > 0 && (

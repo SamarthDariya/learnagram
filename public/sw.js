@@ -1,5 +1,6 @@
 // Minimal service worker: network-first, falling back to cache so the feed opens offline.
-const CACHE = "learnagram-v1";
+// v2: drops the /api/ responses v1 cached
+const CACHE = "learnagram-v2";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/"])));
@@ -15,7 +16,10 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  // API answers aren't kept here: the app keeps its own bounded post cache (src/lib/content.ts).
+  if (url.pathname.startsWith("/api/")) return;
   e.respondWith(
     fetch(req)
       .then((res) => {

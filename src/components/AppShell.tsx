@@ -71,7 +71,10 @@ export function AppShell() {
       />
     ),
     explore: (
-      <ExploreView active={tab === "explore"} onTopic={(topic) => openFeed({ kind: "topic", topic })} onPath={(pathId) => openFeed({ kind: "path", pathId })} onOpenConcept={setSheetId} />
+      <ExploreView active={tab === "explore"} onTopic={(topic) => openFeed({ kind: "topic", topic })} onPath={(pathId) => openFeed({ kind: "path", pathId })}
+        onFormat={(format) => openFeed({ kind: "format", format })}
+        onOpenConcept={setSheetId}
+      />
     ),
     saved: <SavedView onOpenConcept={setSheetId} />,
     progress: <ProgressView active={tab === "progress"} />,

@@ -1,7 +1,7 @@
 import "server-only";
 import { CONCEPTS, CREATORS, OFFICIAL_CREATOR_ID, POSTS } from "@/content/catalog";
 import { PATHS, TOPICS, topicById, trackOfTopic } from "@/content/topics";
-import type { Concept, CreatorCard, Post, PostView, TopicId, TrackId } from "@/content/types";
+import type { Concept, CreatorCard, Post, PostFormat, PostView, TopicId, TrackId } from "@/content/types";
 import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "@/lib/feed";
 
 /**
@@ -116,6 +116,8 @@ export interface Summary {
   topics: Partial<Record<TopicId, { total: number; done: number }>>;
   /** posts per path, and how many of their concepts the user has seen */
   paths: Record<string, { total: number; done: number }>;
+  /** posts per format in this track (for Explore's format row) */
+  formats: Partial<Record<PostFormat, number>>;
   /** reviews due now in this track */
   due: number;
 }
@@ -141,7 +143,9 @@ export function summary(track: TrackId, seen: string[], due: string[]): Summary 
     const c = CONCEPT_BY_ID.get(id);
     return v?.question && c && trackOfTopic(c.topic) === track;
   }).length;
-  return { topics, paths, due: dueCount };
+  const formats: Summary["formats"] = {};
+  for (const v of MAIN_VIEWS) if (trackOfTopic(v.topic) === track) formats[v.format] = (formats[v.format] ?? 0) + 1;
+  return { topics, paths, formats, due: dueCount };
 }
 
 /** Path ids are checked against the list the phone also has. */

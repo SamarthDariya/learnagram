@@ -1,5 +1,6 @@
 import { SE_ENTRIES } from "./concepts";
 import { JEE_PHYSICS } from "./jee-physics";
+import { SE_STORIES } from "./se-stories";
 import type { Concept, Creator, Post } from "./types";
 
 /**
@@ -25,14 +26,16 @@ export const CREATORS: Creator[] = [
 ];
 
 /** A concept and LearnAgram's post about it, written together in the content files. */
-export interface OfficialEntry extends Concept, Omit<Post, "id" | "conceptId" | "creatorId" | "status" | "version"> {
+export interface OfficialEntry extends Concept, Omit<Post, "id" | "conceptId" | "creatorId" | "status" | "version" | "format"> {
+  /** defaults to concept */
+  format?: Post["format"];
   /** bump when fixing a published post (for example after a "Report a mistake"); defaults to 1 */
   version?: number;
   /** defaults to published */
   status?: Post["status"];
 }
 
-const ENTRIES: OfficialEntry[] = [...SE_ENTRIES, ...JEE_PHYSICS];
+const ENTRIES: OfficialEntry[] = [...SE_ENTRIES, ...SE_STORIES, ...JEE_PHYSICS];
 
 export const CONCEPTS: Concept[] = ENTRIES.map(({ id, title, topic, prerequisites, related }) => ({ id, title, topic, prerequisites, related }));
 
@@ -42,10 +45,15 @@ export const POSTS: Post[] = ENTRIES.map((e) => ({
   creatorId: OFFICIAL_CREATOR_ID,
   status: e.status ?? "published",
   version: e.version ?? 1,
+  format: e.format ?? "concept",
   difficulty: e.difficulty,
   hook: e.hook,
   explanation: e.explanation,
   example: e.example,
+  incident: e.incident,
+  caseStudy: e.caseStudy,
+  bug: e.bug,
+  versus: e.versus,
   takeaway: e.takeaway,
   question: e.question,
   deeper: e.deeper,

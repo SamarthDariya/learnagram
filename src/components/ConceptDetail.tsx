@@ -47,13 +47,31 @@ export function ConceptDetail({ concept, onOpen }: { concept: PostView; onOpen: 
         </div>
       )}
 
-      <pre className="no-scrollbar overflow-x-auto rounded-2xl border border-line bg-black/40 p-4 font-mono text-[12px] leading-relaxed">
-        {concept.example.content}
-      </pre>
+      {concept.example && (
+        <pre className="no-scrollbar overflow-x-auto rounded-2xl border border-line bg-black/40 p-4 font-mono text-[12px] leading-relaxed">
+          {concept.example.content}
+        </pre>
+      )}
+      {concept.bug && (
+        <pre className="no-scrollbar overflow-x-auto rounded-2xl border border-line bg-black/40 p-4 font-mono text-[12px] leading-relaxed">
+          {concept.bug.fixed}
+        </pre>
+      )}
 
       <div className="rounded-2xl border-l-4 bg-surface-2 p-4 text-sm font-medium" style={{ borderColor: color }}>
         💡 {concept.takeaway}
       </div>
+
+      {(concept.incident ?? concept.caseStudy) && (
+        <a
+          href={(concept.incident ?? concept.caseStudy)!.source.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sm text-muted underline underline-offset-2"
+        >
+          Source: {(concept.incident ?? concept.caseStudy)!.source.title} ↗
+        </a>
+      )}
 
       {concept.question && <QuickCheck key={concept.id} q={concept.question} onAnswer={(ok) => recordAnswer(concept.conceptId, ok)} />}
 

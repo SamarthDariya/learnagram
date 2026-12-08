@@ -1,5 +1,6 @@
 import { PATHS, topicById, trackOfTopic } from "@/content/topics";
-import type { Difficulty, PostView, TopicId, TrackId } from "@/content/types";
+import type { Difficulty, PostFormat, PostView, TopicId, TrackId } from "@/content/types";
+import { FORMAT_LABEL } from "./slides";
 import type { UserState } from "./state";
 
 /**
@@ -11,6 +12,8 @@ import type { UserState } from "./state";
 export type FeedMode =
   | { kind: "discover" }
   | { kind: "topic"; topic: TopicId }
+  /** one format (incidents, case studies, …) within the user's track */
+  | { kind: "format"; format: PostFormat }
   | { kind: "path"; pathId: string }
   /** one post, by post id */
   | { kind: "single"; postId: string };
@@ -92,6 +95,7 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
   // "For you" shows only the user's track; a chosen topic shows that topic.
   let pool = all.filter((c) => trackOfTopic(c.topic) === input.track);
   if (mode.kind === "topic") pool = all.filter((c) => c.topic === mode.topic);
+  if (mode.kind === "format") pool = pool.filter((c) => c.format === mode.format);
 
   // Spaced repetition: concepts with a quick-check that are due come back.
   const reviews = pool.filter((c) => c.question && due.has(c.conceptId));
@@ -105,7 +109,7 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
   // Closest to the user's level first; within that, chosen interests first (discover only).
   const interests = new Set(mode.kind === "discover" ? input.interests : []);
   const rank = (c: PostView) => Math.abs(c.difficulty - input.level) * 2 + (interests.has(c.topic) ? 0 : 1);
-  const fresh = [...shuffle(atLevel, seed).sort((a, b) => rank(a) - rank(b)), ...shuffle(aboveLevel, seed)];
+  const fresh = mixFormats([...shuffle(atLevel, seed).sort((a, b) => rank(a) - rank(b)), ...shuffle(aboveLevel, seed)]);
 
   // Already-seen, not-known, not-due concepts go last so the feed never dead-ends.
   const seenAgain = shuffle(
@@ -127,8 +131,29 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
 }
 
 /** Header title. A single post's title comes from the post itself once it has loaded. */
+/**
+ * Keeps the feed varied: no two stories of the same format (two incidents, two bug hunts…)
+ * back to back when something else can go between them. Concepts may follow each other.
+ * Otherwise keeps the order, so the ranking above still decides what comes first.
+ */
+export function mixFormats(items: PostView[]): PostView[] {
+  const rest = [...items];
+  const out: PostView[] = [];
+  while (rest.length) {
+    const prev = out[out.length - 1]?.format;
+    let i = 0;
+    if (prev && prev !== "concept" && rest[0].format === prev) {
+      const j = rest.findIndex((p) => p.format !== prev);
+      if (j !== -1) i = j;
+    }
+    out.push(rest.splice(i, 1)[0]);
+  }
+  return out;
+}
+
 export function feedTitle(mode: FeedMode, first?: PostView) {
   if (mode.kind === "discover") return "For you";
+  if (mode.kind === "format") return `${FORMAT_LABEL[mode.format].emoji} ${FORMAT_LABEL[mode.format].plural}`;
   if (mode.kind === "path") return PATHS.find((p) => p.id === mode.pathId)?.name ?? "Path";
   if (mode.kind === "single") return first?.title ?? "";
   return topicById(mode.topic)?.name ?? mode.topic;

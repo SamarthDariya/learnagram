@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { PostView, TopicId, TrackId } from "@/content/types";
+import type { PostFormat, PostView, TopicId, TrackId } from "@/content/types";
 import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "./feed";
 
 /**
@@ -145,12 +145,13 @@ export async function searchPosts(track: TrackId, q: string): Promise<SearchHit[
 export interface Summary {
   topics: Partial<Record<TopicId, { total: number; done: number }>>;
   paths: Record<string, { total: number; done: number }>;
+  formats: Partial<Record<PostFormat, number>>;
   due: number;
 }
 
 /** Topic counts and reviews due. Falls back to the last answer when offline. */
 export async function fetchSummary(input: FeedInput): Promise<Summary | null> {
-  const key = `learnagram:summary:v1:${input.track}`;
+  const key = `learnagram:summary:v2:${input.track}`;
   try {
     const s = await json<Summary>("/api/content/summary", post({ track: input.track, seen: input.seen, due: input.due }));
     try {

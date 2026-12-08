@@ -1,7 +1,7 @@
 /**
  * Copies the content files (src/content) into Postgres: `npm run content:seed`.
- * Built-in templates are kept in step with the code; creators, concepts and posts are inserted when
- * missing. A post already in the database changes only if its file has a higher `version` (a fix),
+ * Built-in templates and concepts follow the files; creators and posts are inserted when missing.
+ * A post already in the database changes only if its file has a higher `version` (a fix),
  * so edits made in the Studio are never overwritten. Safe to run on every deploy.
  * Refuses to seed anything if a post breaks the post rules.
  */
@@ -24,7 +24,7 @@ async function main() {
   const pool = new Pool({ connectionString: url, max: 1 });
   try {
     const r = await seedContent(drizzle(pool, { schema }), seed);
-    console.log(`Content seeded: ${r.templates} built-in templates synced; new rows: ${r.creators} creators, ${r.concepts} concepts; posts added or fixed: ${r.posts}.`);
+    console.log(`Content seeded: ${r.templates} built-in templates synced; new creators: ${r.creators}; concepts added or changed: ${r.concepts}; posts added or fixed: ${r.posts}.`);
   } finally {
     await pool.end();
   }

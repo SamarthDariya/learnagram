@@ -4,7 +4,7 @@ import { PATHS, trackOfTopic } from "@/content/topics";
 import type { SceneId } from "@/content/types";
 import type { FeedInput } from "@/lib/feed";
 import { SCENE_GROUP } from "@/visuals/registry";
-import { feedPage, getPosts, indexCatalog, PAGE_SIZE, search, seedCatalog, summary } from "./content";
+import { feedPage, getPosts, indexCatalog, overlaySeed, PAGE_SIZE, search, seedCatalog, summary } from "./content";
 import { parseFeedRequest } from "./contentInput";
 
 const ix = indexCatalog(seedCatalog());
@@ -168,5 +168,50 @@ describe("format mixing with reviews", () => {
         if (formats[i] !== "concept") expect(formats[i], `seed ${seed}, position ${i}`).not.toBe(formats[i - 1]);
       }
     }
+  });
+});
+
+describe("content files over the database (PR previews, before the seed runs)", () => {
+  const files = seedCatalog();
+  const [a, b, c] = files.posts;
+  const stored = (posts: typeof files.posts, versions: [string, number][]) => ({ ...files, posts, versions: new Map(versions) });
+  const ids = (cat: ReturnType<typeof overlaySeed>) => new Set(cat.posts.map((p) => p.id));
+
+  it("shows every file post on an empty database", () => {
+    expect(ids(overlaySeed(stored([], []), files))).toEqual(new Set(files.posts.filter((p) => p.status === "published").map((p) => p.id)));
+  });
+
+  it("changes nothing once the seed has run", () => {
+    const seeded = stored(files.posts, files.posts.map((p) => [p.id, p.version]));
+    expect(overlaySeed(seeded, files).posts).toEqual(files.posts);
+  });
+
+  it("takes a file fix with a higher version, keeps a newer database edit", () => {
+    const fixed = { ...files, posts: files.posts.map((p) => (p.id === a.id ? { ...p, hook: "file fix", version: p.version + 1 } : p)) };
+    const edited = { ...b, hook: "studio edit", version: b.version + 1 };
+    const db = stored([a, edited, c], [[a.id, a.version], [b.id, edited.version], [c.id, c.version]]);
+    const out = new Map(overlaySeed(db, fixed).posts.map((p) => [p.id, p]));
+    expect(out.get(a.id)?.hook).toBe("file fix");
+    expect(out.get(b.id)?.hook).toBe("studio edit");
+  });
+
+  it("doesn't bring back a post unpublished in the database, and retires one whose file says so", () => {
+    // a: unpublished in the Studio (not served, same version); b: retired in the files with a version bump
+    const retired = { ...files, posts: files.posts.map((p) => (p.id === b.id ? { ...p, status: "rejected" as const, version: p.version + 1 } : p)) };
+    const db = stored(files.posts.filter((p) => p.id !== a.id), files.posts.map((p) => [p.id, p.version]));
+    const out = ids(overlaySeed(db, retired));
+    expect(out.has(a.id)).toBe(false);
+    expect(out.has(b.id)).toBe(false);
+    expect(out.has(c.id)).toBe(true);
+  });
+
+  it("keeps posts that only exist in the database (made in the Studio)", () => {
+    const studio = { ...a, id: "studio-only-post" };
+    expect(ids(overlaySeed(stored([...files.posts, studio], [[studio.id, 1]]), files)).has("studio-only-post")).toBe(true);
+  });
+
+  it("uses the files' concepts", () => {
+    const db = { ...stored(files.posts, []), concepts: files.concepts.map((k) => ({ ...k, title: "old title" })) };
+    expect(overlaySeed(db, files).concepts.find((k) => k.id === a.conceptId)?.title).toBe(files.concepts.find((k) => k.id === a.conceptId)?.title);
   });
 });

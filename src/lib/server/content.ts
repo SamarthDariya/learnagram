@@ -4,11 +4,12 @@ import { PATHS, TOPICS, topicById, trackOfTopic } from "@/content/topics";
 import type { Concept, CreatorCard, FormatCard, Post, PostTemplate, PostView, TopicId, TrackId } from "@/content/types";
 import { getDb, isDbConfigured } from "@/db";
 import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "@/lib/feed";
-import { loadCatalog, type Catalog } from "./contentStore";
+import { loadCatalog, type Catalog, type StoredCatalog } from "./contentStore";
 
 /**
- * The only place the app reads content. Posts live in Postgres (written by the Creator Studio
- * and bulk import); without a database (local dev, tests) the seed files are used instead.
+ * The only place the app reads content. Posts live in Postgres (written by the seed, and next the
+ * Creator Studio and bulk import), with the content files laid over it (overlaySeed); without a
+ * database (local dev, tests) the content files alone are used.
  * The phone fetches through /api/content/*, so content never ships in the page's JavaScript.
  * Only published posts are ever served.
  */
@@ -17,6 +18,31 @@ import { loadCatalog, type Catalog } from "./contentStore";
 const CACHE_MS = 30_000;
 
 export const seedCatalog = (): Catalog => ({ creators: seed.CREATORS, templates: seed.TEMPLATES, concepts: seed.CONCEPTS, posts: seed.POSTS });
+
+/**
+ * The database with the content files laid over it, by the same rules as the seed
+ * (contentStore.seedContent): a file post wins when the database has no post with its id or an
+ * older version; built-in templates and concepts follow the files; missing creators are added.
+ * After the seed has run this changes nothing. Before it (a PR preview: previews share the
+ * production database and the seed only runs on main) it shows the PR's new and fixed posts.
+ */
+export function overlaySeed(db: StoredCatalog, files: Catalog): Catalog {
+  const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
+  const templates = byId(db.templates);
+  for (const t of files.templates) if (t.builtIn) templates.set(t.id, t);
+  const concepts = byId(db.concepts);
+  for (const c of files.concepts) concepts.set(c.id, c);
+  const creators = byId(db.creators);
+  for (const c of files.creators) if (!creators.has(c.id)) creators.set(c.id, c);
+  const posts = byId(db.posts);
+  for (const p of files.posts) {
+    const stored = db.versions.get(p.id);
+    if (stored !== undefined && stored >= p.version) continue;
+    if (p.status === "published") posts.set(p.id, p);
+    else posts.delete(p.id);
+  }
+  return { creators: [...creators.values()], templates: [...templates.values()], concepts: [...concepts.values()], posts: [...posts.values()] };
+}
 
 export interface ContentIndex {
   views: PostView[];
@@ -76,7 +102,7 @@ export function contentIndex(): Promise<ContentIndex> {
   const fromSeed = () => indexCatalog(seedCatalog());
   const index = isDbConfigured()
     ? loadCatalog(getDb()).then(
-        (c) => indexCatalog(c.posts.length ? c : seedCatalog()),
+        (c) => indexCatalog(overlaySeed(c, seedCatalog())),
         (err) => {
           // e.g. a preview build before its migration has run on the shared database:
           // serve the content files, and try the database again soon

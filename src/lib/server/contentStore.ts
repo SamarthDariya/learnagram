@@ -12,17 +12,24 @@ export interface Catalog {
   posts: Post[];
 }
 
+/** What the database holds: published posts, plus the version of every post whatever its status. */
+export interface StoredCatalog extends Catalog {
+  versions: Map<string, number>;
+}
+
 const opt = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
 
-/** Reads published posts and what they refer to. */
-export async function loadCatalog(db: DB): Promise<Catalog> {
-  const [c, t, k, p] = await Promise.all([
+/** Reads published posts and what they refer to, and the version of every post. */
+export async function loadCatalog(db: DB): Promise<StoredCatalog> {
+  const [c, t, k, p, v] = await Promise.all([
     db.select().from(creators),
     db.select().from(postTemplates),
     db.select().from(concepts),
     db.select().from(posts).where(eq(posts.status, "published")),
+    db.select({ id: posts.id, version: posts.version }).from(posts),
   ]);
   return {
+    versions: new Map(v.map((r) => [r.id, r.version])),
     creators: c.map((r) => ({ id: r.id, handle: r.handle, name: r.name, bio: r.bio, kind: r.kind, verified: r.verified, avatar: opt(r.avatarUrl) })),
     templates: t.map((r) => ({
       id: r.id,
@@ -68,10 +75,13 @@ export interface SeedResult {
 }
 
 /**
- * Copies the seed catalog into the database. Built-in templates are kept in step with the code;
- * creators and concepts are only inserted when missing. A post is inserted when missing, and
- * updated only when the file's version is higher than the database's (a fix made in the files),
- * so edits made in the Studio are never overwritten. Safe to run on every deploy.
+ * Copies the seed catalog into the database. Safe to run on every deploy.
+ * - Built-in templates and concepts follow the files (concepts are only edited there for now;
+ *   once the Studio edits concepts, gate this like posts).
+ * - Creators are inserted when missing.
+ * - A post is inserted when missing, and updated only when the file's version is higher than the
+ *   database's (a fix made in the files), so edits made in the Studio are never overwritten.
+ * The same rules decide what the server shows before the seed has run (see overlaySeed).
  */
 export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
   return db.transaction(async (tx) => {
@@ -88,7 +98,12 @@ export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
     const k = await tx
       .insert(concepts)
       .values(seed.concepts.map((x) => ({ id: x.id, title: x.title, topic: x.topic, prerequisites: x.prerequisites ?? [], related: x.related ?? [] })))
-      .onConflictDoNothing()
+      .onConflictDoUpdate({
+        target: concepts.id,
+        set: { title: sql`excluded.title`, topic: sql`excluded.topic`, prerequisites: sql`excluded.prerequisites`, related: sql`excluded.related`, updatedAt: now },
+        // only rows that actually changed, so the count means something
+        setWhere: sql`(${concepts.title}, ${concepts.topic}, ${concepts.prerequisites}, ${concepts.related}) is distinct from (excluded.title, excluded.topic, excluded.prerequisites, excluded.related)`,
+      })
       .returning({ id: concepts.id });
     const p = await tx
       .insert(posts)

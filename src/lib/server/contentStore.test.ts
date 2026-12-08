@@ -47,6 +47,8 @@ run("content in Postgres", () => {
     const c = await loadCatalog(getDb());
     expect(c.posts.find((p) => p.id === `p-${tag}`)).toEqual(seed.posts[0]);
     expect(c.posts.some((p) => p.id === `d-${tag}`)).toBe(false);
+    // …but knows every post's version, so a draft isn't brought back from the files
+    expect(c.versions.get(`d-${tag}`)).toBe(1);
     expect(c.concepts.find((k) => k.id === concept.id)).toEqual(concept);
     expect(c.templates.map((t) => t.id)).toEqual(expect.arrayContaining(TEMPLATES.map((t) => t.id)));
   });
@@ -62,6 +64,13 @@ run("content in Postgres", () => {
     await seedContent(getDb(), seed);
     const c = await loadCatalog(getDb());
     expect(c.posts.find((p) => p.id === `p-${tag}`)).toMatchObject({ hook: "Edited in the Studio", version: 2 });
+  });
+
+  it("updates concepts from the files", async () => {
+    const renamed = { ...seed, concepts: [{ ...concept, title: "Renamed", related: [] }] };
+    expect(await seedContent(getDb(), renamed)).toMatchObject({ concepts: 1 });
+    expect((await loadCatalog(getDb())).concepts.find((k) => k.id === concept.id)).toEqual({ ...concept, title: "Renamed", related: undefined });
+    expect(await seedContent(getDb(), renamed)).toMatchObject({ concepts: 0 });
   });
 
   it("applies a fix from the files when their version is higher, and snapshots it", async () => {

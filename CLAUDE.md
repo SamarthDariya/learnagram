@@ -24,14 +24,18 @@ Read this file before changing architecture, adding dependencies or adding infra
   - **Content lives in Postgres (#11):** tables `creators`, `post_templates`, `concepts`, `posts`, `post_versions`
     (`src/lib/server/contentStore.ts`). The database is the source of truth; only published posts are served.
   - The content files (`src/content/*.ts`) are the **seed**, written as LearnAgram entries (concept + official post, same id);
-    `catalog.ts` splits them and turns them into blocks. `npm run content:seed` (run by CI after `db:migrate`) inserts what's missing
+    `catalog.ts` splits them and turns them into blocks. `npm run content:seed` (run by CI after `db:migrate`) inserts missing posts
     and updates a post only when its file `version` is higher, so it never overwrites edits made in the Studio (#25).
-    Concepts and creators already in the database are never updated by the seed.
+    Concepts follow the files (they're only edited there until the Studio can edit them; then gate them like posts).
+    Creators are only inserted when missing.
+  - The server lays the content files over the database by the same rules (`overlaySeed`), so a PR preview (which shares the
+    production database, where the seed only runs on `main`) still shows the PR's new and fixed posts.
     Until creator posts exist (#12), every concept's LearnAgram post has the concept's id. Synced progress and bookmarks rely on this.
   - Posts have a `status` (only `published` is served) and a `version`: **bump `version` when fixing a published post**, so
     mistake reports show whether they were about the old text (and so the seed applies the fix).
   - **Post ids never change or disappear.** `src/content/published-posts.json` lists every published id and a test enforces it.
-    Add new ids there; to retire a post, change its status instead of deleting it.
+    Add new ids there; to retire a post, change its status instead of deleting it, **and bump its `version`**
+    (otherwise the database keeps the published copy).
   - The phone receives `PostView`: a published post joined with its concept's title/topic and its creator; its links are post ids.
 - **Blocks and formats (#11):** a post is cover (hook) → ordered `blocks` (one slide each) → quick check. A format is a
   **template** (`PostTemplate`): which block types a post needs, in what order (`slots`). The built-in ones are `concept`,
@@ -91,8 +95,9 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
   (track, level, seen, known, due) taken when the feed starts, the same for every page, so pages line up.
 - **Offline:** every post received is kept in a small localStorage cache; when the server can't be reached, the same `buildFeed`
   runs over the cached posts.
-- `contentIndex()` in `src/lib/server/content.ts` loads published content from Postgres and caches it for 30 s per server
-  instance; without `DATABASE_URL`, or if the load fails (e.g. a preview before its migration ran), it serves the seed files.
+- `contentIndex()` in `src/lib/server/content.ts` loads published content from Postgres (with the content files laid over it)
+  and caches it for 30 s per server instance; without `DATABASE_URL`, or if the load fails (e.g. a preview before its
+  migration ran), it serves the content files alone.
 - **Changing the shape of `PostView` means bumping the phone's cache key** in `src/lib/content.ts` (old keys go in `OLD_CACHE_KEYS`).
 
 ## Data rules

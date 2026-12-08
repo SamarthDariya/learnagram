@@ -1,17 +1,17 @@
 "use client";
 
-import { CONCEPTS } from "@/content/concepts";
-import { topicsIn, trackById, trackOfTopic, TRACKS } from "@/content/topics";
+import { topicsIn, trackById, TRACKS } from "@/content/topics";
 import type { Difficulty } from "@/content/types";
 import { computeStreak, todayKey, useStore } from "@/lib/store";
 import { deleteAccountAndSignOut, GoogleButton, SignInTerms, signOutAndClear, useAccount } from "./Account";
 import { FlameIcon } from "./icons";
+import { useSummary } from "./useSummary";
 import { TOPIC_COLOR } from "./topicStyle";
 
 const GOAL_OPTIONS: (number | null)[] = [5, 10, 20, null];
 
 /** Lightweight progress, not an LMS dashboard (PRD §11). */
-export function ProgressView() {
+export function ProgressView({ active }: { active: boolean }) {
   const { state, updateSettings, reset, clearLocal } = useStore();
   const account = useAccount();
   const signedIn = account.status === "authenticated";
@@ -20,7 +20,8 @@ export function ProgressView() {
   const learned = Object.keys(state.progress).length;
   const answered = Object.values(state.progress).filter((p) => p.lastCorrect !== undefined);
   const accuracy = answered.length ? Math.round((answered.filter((p) => p.lastCorrect).length / answered.length) * 100) : null;
-  const due = CONCEPTS.filter((c) => trackOfTopic(c.topic) === state.track && c.question && (state.progress[c.id]?.due ?? Infinity) <= Date.now()).length;
+  const summary = useSummary(active);
+  const due = summary?.due ?? 0;
 
   // last 7 days strip
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -65,8 +66,7 @@ export function ProgressView() {
           <p className="mb-3 text-sm font-semibold">Topics</p>
           <div className="grid gap-3">
             {topicsIn(state.track).map((t) => {
-              const all = CONCEPTS.filter((c) => c.topic === t.id);
-              const done = all.filter((c) => state.progress[c.id]).length;
+              const { total, done } = summary?.topics[t.id] ?? { total: 0, done: 0 };
               return (
                 <div key={t.id}>
                   <div className="mb-1 flex justify-between text-sm">
@@ -74,11 +74,11 @@ export function ProgressView() {
                       {t.emoji} {t.name}
                     </span>
                     <span className="text-muted tabular-nums">
-                      {done}/{all.length}
+                      {summary ? `${done}/${total}` : ""}
                     </span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-surface-2">
-                    <div className="h-full rounded-full" style={{ width: `${all.length ? (done / all.length) * 100 : 0}%`, background: TOPIC_COLOR[t.id] }} />
+                    <div className="h-full rounded-full" style={{ width: `${total ? (done / total) * 100 : 0}%`, background: TOPIC_COLOR[t.id] }} />
                   </div>
                 </div>
               );

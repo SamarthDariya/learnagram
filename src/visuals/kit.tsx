@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 /**
  * Building blocks for diagrams drawn in code (SVG). Scenes in ./scenes.tsx combine them
@@ -17,6 +17,12 @@ export interface SceneProps {
   step: number;
   /** topic accent colour */
   color: string;
+}
+
+/** A scene and how many steps it has (Concept.visual.steps must have that many captions). */
+export interface SceneDef {
+  steps: number;
+  Scene: (p: SceneProps) => ReactElement;
 }
 
 const prefersReducedMotion = () =>

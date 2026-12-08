@@ -1,0 +1,69 @@
+import "server-only";
+import { TOPICS, TRACKS } from "@/content/topics";
+import type { Difficulty, TopicId, TrackId } from "@/content/types";
+import type { FeedInput, FeedMode } from "@/lib/feed";
+import { isPath } from "./content";
+
+/** Checks what the phone sends to /api/content/*. Unknown values are rejected or dropped. */
+
+const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** same cap as synced progress (src/lib/validate.ts) */
+const MAX_IDS = 5000;
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isId = (v: unknown): v is string => typeof v === "string" && ID.test(v);
+export const idList = (v: unknown, max = MAX_IDS): string[] => (Array.isArray(v) ? [...new Set(v.filter(isId))].slice(0, max) : []);
+
+export const parseTrack = (v: unknown): TrackId | null => (TRACKS.some((t) => t.id === v) ? (v as TrackId) : null);
+const parseTopic = (v: unknown): TopicId | null => (TOPICS.some((t) => t.id === v) ? (v as TopicId) : null);
+const int = (v: unknown, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+
+export function parseMode(v: unknown): FeedMode | null {
+  if (!isObj(v)) return null;
+  switch (v.kind) {
+    case "discover":
+      return { kind: "discover" };
+    case "topic": {
+      const topic = parseTopic(v.topic);
+      return topic ? { kind: "topic", topic } : null;
+    }
+    case "path":
+      return isId(v.pathId) && isPath(v.pathId) ? { kind: "path", pathId: v.pathId } : null;
+    case "single":
+      return isId(v.conceptId) ? { kind: "single", conceptId: v.conceptId } : null;
+    default:
+      return null;
+  }
+}
+
+export function parseInput(v: unknown): FeedInput | null {
+  if (!isObj(v)) return null;
+  const track = parseTrack(v.track);
+  const level = v.level === 1 || v.level === 2 || v.level === 3 ? (v.level as Difficulty) : null;
+  if (!track || !level) return null;
+  return {
+    track,
+    level,
+    interests: Array.isArray(v.interests) ? [...new Set(v.interests.map(parseTopic).filter((t): t is TopicId => !!t))] : [],
+    seen: idList(v.seen),
+    known: idList(v.known),
+    due: idList(v.due),
+  };
+}
+
+export interface FeedRequest {
+  mode: FeedMode;
+  input: FeedInput;
+  seed: number;
+  offset: number;
+}
+
+export function parseFeedRequest(v: unknown): FeedRequest | null {
+  if (!isObj(v)) return null;
+  const mode = parseMode(v.mode);
+  const input = parseInput(v.input);
+  const seed = int(v.seed, 2 ** 31 - 1);
+  const offset = int(v.offset, 100_000);
+  if (!mode || !input || seed === null || offset === null) return null;
+  return { mode, input, seed, offset };
+}

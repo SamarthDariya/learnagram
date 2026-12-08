@@ -1,18 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { CONCEPTS } from "@/content/concepts";
+import { useEffect, useState } from "react";
 import { PATHS, topicById, topicsIn, trackOfTopic } from "@/content/topics";
 import type { TopicId } from "@/content/types";
+import { searchPosts, type SearchHit } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { SearchIcon } from "./icons";
+import { useSummary } from "./useSummary";
 import { TOPIC_COLOR } from "./topicStyle";
 
+/** wait this long after the last keystroke before searching */
+const SEARCH_DELAY_MS = 250;
+
 export function ExploreView({
+  active,
   onTopic,
   onPath,
   onOpenConcept,
 }: {
+  active: boolean;
   onTopic: (t: TopicId) => void;
   onPath: (id: string) => void;
   onOpenConcept: (id: string) => void;
@@ -20,13 +26,25 @@ export function ExploreView({
   const { state } = useStore();
   const [q, setQ] = useState("");
 
-  const results = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    if (!term) return [];
-    return CONCEPTS.filter((c) => trackOfTopic(c.topic) === state.track).filter((c) =>
-      [c.title, c.hook, c.explanation, topicById(c.topic)?.name ?? ""].some((s) => s.toLowerCase().includes(term)),
-    ).sort((a, b) => Number(!a.title.toLowerCase().includes(term)) - Number(!b.title.toLowerCase().includes(term)));
-  }, [q, state.track]);
+  const summary = useSummary(active);
+  const term = q.trim();
+  /** results for `key` (track + term), so stale answers are never shown for a newer search */
+  const [found, setFound] = useState<{ key: string; hits: SearchHit[] | "error" } | null>(null);
+  const key = `${state.track}:${term}`;
+  useEffect(() => {
+    if (!term) return;
+    let live = true;
+    const t = setTimeout(() => {
+      searchPosts(state.track, term)
+        .then((hits) => live && setFound({ key, hits }))
+        .catch(() => live && setFound({ key, hits: "error" }));
+    }, SEARCH_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [key, term, state.track]);
+  const results = found?.key === key ? found.hits : null;
 
   return (
     <div className="no-scrollbar h-full overflow-y-auto px-4 pt-4 pb-6">
@@ -45,8 +63,10 @@ export function ExploreView({
 
         {q.trim() ? (
           <div className="mt-4 grid gap-2">
-            {results.length === 0 && <p className="py-8 text-center text-muted">No concepts match “{q}” yet.</p>}
-            {results.map((c) => (
+            {results === null && <p className="py-8 text-center text-muted">Searching…</p>}
+            {results === "error" && <p className="py-8 text-center text-muted">Search needs a connection. Try again when you&apos;re online.</p>}
+            {results?.length === 0 && <p className="py-8 text-center text-muted">No concepts match “{q}” yet.</p>}
+            {Array.isArray(results) && results.map((c) => (
               <button key={c.id} onClick={() => onOpenConcept(c.id)} className="rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent">
                 <p className="text-xs font-semibold" style={{ color: TOPIC_COLOR[c.topic] }}>
                   {topicById(c.topic)?.name}
@@ -82,7 +102,7 @@ export function ExploreView({
             <h2 className="mt-8 mb-3 text-lg font-bold">Topics</h2>
             <div className="grid grid-cols-2 gap-3">
               {topicsIn(state.track).map((t) => {
-                const count = CONCEPTS.filter((c) => c.topic === t.id).length;
+                const count = summary?.topics[t.id]?.total;
                 return (
                   <button
                     key={t.id}
@@ -92,7 +112,7 @@ export function ExploreView({
                   >
                     <div className="text-2xl">{t.emoji}</div>
                     <p className="mt-2 font-semibold">{t.name}</p>
-                    <p className="text-xs text-muted">{count} concepts</p>
+                    <p className="text-xs text-muted">{count === undefined ? "\u00a0" : `${count} concepts`}</p>
                   </button>
                 );
               })}

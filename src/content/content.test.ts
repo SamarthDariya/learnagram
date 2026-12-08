@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { SCENES } from "@/visuals/scenes";
+import { PHYSICS_SCENES } from "@/visuals/physics";
+import { SE_SCENES } from "@/visuals/scenes";
 import { CONCEPTS } from "./concepts";
 import { PATHS, trackOfTopic } from "./topics";
 
 const ids = new Set(CONCEPTS.map((c) => c.id));
+const SCENES: Record<string, { steps: number }> = { ...SE_SCENES, ...PHYSICS_SCENES };
 
 describe("content", () => {
   it("has unique concept ids", () => {

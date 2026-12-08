@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactElement } from "react";
 import {
   Appear,
   Badge,
@@ -19,6 +18,7 @@ import {
   Vec,
   Wire,
   type Pt,
+  type SceneDef,
   type SceneProps,
 } from "./kit";
 
@@ -487,4 +487,4 @@ export const PHYSICS_SCENES = {
   lorentz: { steps: 4, Scene: Lorentz },
   faraday: { steps: 4, Scene: Faraday },
   tir: { steps: 4, Scene: Tir },
-} satisfies Record<string, { steps: number; Scene: (p: SceneProps) => ReactElement }>;
+} satisfies Record<string, SceneDef>;

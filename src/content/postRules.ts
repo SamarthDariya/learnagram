@@ -1,3 +1,4 @@
+import { SCENES } from "./scenes";
 import type { Block, Post, PostTemplate, TemplateSlot } from "./types";
 
 /**
@@ -74,10 +75,13 @@ export function blockProblems(b: Block, where: string, slot?: TemplateSlot): str
         text(e, `${where} option ${i + 1} text`, o.text, LIMITS.item);
       });
       break;
-    case "diagram":
-      if (!b.steps.length) e.push(`${where} has no captions`);
+    case "diagram": {
+      const scene = SCENES[b.scene];
+      if (!scene) e.push(`${where} uses an unknown diagram "${b.scene}"`);
+      else if (b.steps.length !== scene.steps) e.push(`${where} needs exactly ${scene.steps} captions, one per step (has ${b.steps.length})`);
       b.steps.forEach((c, i) => text(e, `${where} caption ${i + 1}`, c, LIMITS.caption));
       break;
+    }
     case "image":
     case "video":
       if (!isHttps(b.src) && !b.src.startsWith("/")) e.push(`${where} source must be an https URL`);

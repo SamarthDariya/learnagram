@@ -37,11 +37,23 @@ Read this file before changing architecture, adding dependencies or adding infra
     Add new ids there; to retire a post, change its status instead of deleting it, **and bump its `version`**
     (otherwise the database keeps the published copy).
   - The phone receives `PostView`: a published post joined with its concept's title/topic and its creator; its links are post ids.
+- **Creator Studio (#25):** `/studio`, for the emails in `ADMIN_EMAILS` only (same Google sign-in; `src/lib/server/admin.ts`).
+  Pages in `src/app/studio`, UI in `src/components/studio`, API in `src/app/api/studio`, storage in `src/lib/server/studioStore.ts`.
+  - Every Studio API route calls `requireAdmin` (admin + same-origin JSON for writes) and parses input with `parsePostDraft`
+    (`src/content/parsePost.ts`: shape only). Publishing runs `postProblems`.
+  - Drafts can be saved unfinished. A published post changes only by publishing again: each publish is the next `version`
+    with a snapshot in `post_versions`. Posts are never deleted; unpublish or reject instead.
+  - Writes carry the `updatedAt` the editor loaded and are refused if the post changed since (no silent overwrites).
+  - The preview draws slides with the feed's own `src/components/Slides.tsx`, so a preview is exactly what readers see.
+  - **Once a post has been edited in the Studio, edit it there, not in the content files** (a later file version bump would
+    replace the Studio edit).
+  - Previews share the production database (#7), so the Studio on a preview deployment edits production content.
 - **Blocks and formats (#11):** a post is cover (hook) → ordered `blocks` (one slide each) → quick check. A format is a
   **template** (`PostTemplate`): which block types a post needs, in what order (`slots`). The built-in ones are `concept`,
   `incident`, `case-study`, `spot-the-bug` and `versus` (`src/content/templates.ts`, synced to the DB by the seed); a new
   format is a new template, and only a new block **type** needs renderer code (`Post.tsx`, `ConceptDetail.tsx`).
-  - `postProblems` in `src/content/postRules.ts` is **the one validator** (template slots, item counts, lengths, quiz, source).
+  - `postProblems` in `src/content/postRules.ts` is **the one validator** (template slots, item counts, lengths, quiz, source,
+    diagram captions against `src/content/scenes.ts`, which a test keeps in step with the drawings).
     The content tests, the seed, and next the Studio and bulk import (#26) all use it. Don't add checks elsewhere.
   - Stories live in `src/content/se-stories.ts`; each is its own concept, linked to the concepts it teaches through `related`.
     The feed never puts two stories of the same format back to back (`mixFormats`), and Explore lists a feed per format.
@@ -64,7 +76,7 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
    - Files and video go to **S3** (or an S3-compatible API) behind a CDN.
    - Scheduled jobs run from GitHub Actions or a plain HTTP endpoint that an external scheduler can call.
 3. **Node.js runtime only.** Don't use `export const runtime = "edge"`, and don't rely on Vercel-specific build behaviour.
-4. **Settings come only from environment variables.** That covers `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, the site URL and any future keys.
+4. **Settings come only from environment variables.** That covers `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `ADMIN_EMAILS`, the site URL and any future keys.
    Never hard-code hostnames or credentials, and never commit `.env*` files. Keep `.env.example` up to date.
 5. **Keep it containerizable.** `next.config.ts` uses `output: "standalone"`, a `Dockerfile` lives at the repo root, and CI builds the Docker image on every change.
 6. **Keep business logic in our own code.** Logic goes in our own TypeScript (`src/lib`, API routes or server actions), not in host-specific functions or database rules,

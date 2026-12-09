@@ -3,6 +3,7 @@ import { PHYSICS_SCENES } from "@/visuals/physics";
 import { SE_SCENES } from "@/visuals/scenes";
 import { CONCEPTS, CREATORS, OFFICIAL_CREATOR_ID, POSTS, TEMPLATES } from "./catalog";
 import { postProblems } from "./postRules";
+import { SCENES as SCENE_LIST } from "./scenes";
 import PUBLISHED_IDS from "./published-posts.json";
 import { PATHS, SUBJECTS, TOPICS, trackOfTopic } from "./topics";
 
@@ -75,6 +76,12 @@ describe("concepts and posts", () => {
         expect(trackOfConcept(r), `${c.id} → ${r}`).toBe(trackOfTopic(c.topic));
       }
     }
+  });
+
+  it("lists every drawn scene with its real step count (src/content/scenes.ts)", () => {
+    expect(Object.fromEntries(Object.entries(SCENE_LIST).map(([id, s]) => [id, s.steps]))).toEqual(
+      Object.fromEntries(Object.entries(SCENES).map(([id, s]) => [id, s.steps])),
+    );
   });
 
   it("gives each animated diagram exactly one caption per step", () => {

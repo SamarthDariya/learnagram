@@ -20,6 +20,8 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
   // API answers aren't kept here: the app keeps its own bounded post cache (src/lib/content.ts).
   if (url.pathname.startsWith("/api/")) return;
+  // the Studio is always live: never served from cache
+  if (url.pathname.startsWith("/studio")) return;
   e.respondWith(
     fetch(req)
       .then((res) => {

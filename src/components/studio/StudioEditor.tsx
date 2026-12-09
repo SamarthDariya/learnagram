@@ -371,9 +371,11 @@ export function StudioEditor({ id }: { id?: string }) {
                 {isNew ? "Save draft" : dirty ? "Save draft" : "Saved"}
               </Btn>
             )}
-            <Btn primary onClick={publish} disabled={busy || problems.length > 0 || (published && !dirty)} title={problems.length ? "Fix the problems listed first" : undefined}>
-              {published ? "Publish update" : "Publish"}
-            </Btn>
+            {status !== "rejected" && (
+              <Btn primary onClick={publish} disabled={busy || problems.length > 0 || (published && !dirty)} title={problems.length ? "Fix the problems listed first" : undefined}>
+                {published ? "Publish update" : "Publish"}
+              </Btn>
+            )}
             {!isNew && status === "draft" && (
               <Btn onClick={() => move("in_review", "Marked ready for review.")} disabled={busy || dirty}>
                 Ready for review

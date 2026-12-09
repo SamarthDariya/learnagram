@@ -1,5 +1,6 @@
 import { SCENES } from "./scenes";
 import type { Block, Post, PostTemplate, TemplateSlot } from "./types";
+import { isHttps, isLocalPath } from "@/lib/urls";
 
 /**
  * The one set of rules a post must pass before it's published. Used by the content tests,
@@ -10,9 +11,6 @@ import type { Block, Post, PostTemplate, TemplateSlot } from "./types";
 const LIMITS = { hook: 160, summary: 1200, takeaway: 240, deeper: 3000, label: 60, text: 1400, item: 300, code: 4000, caption: 110 };
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-const isHttps = (url: string) => /^https:\/\/[^\s]+$/.test(url);
-/** a file served by the app itself: "/x.png", but not "//host/x.png" (another site) or "/\\host" */
-const isLocalPath = (url: string) => /^\/(?![/\\])[^\s]*$/.test(url);
 
 function text(errors: string[], where: string, value: unknown, max: number) {
   if (typeof value !== "string" || !value.trim()) errors.push(`${where} is empty`);

@@ -174,7 +174,7 @@ describe("format mixing with reviews", () => {
 describe("content files over the database (PR previews, before the seed runs)", () => {
   const files = seedCatalog();
   const [a, b, c] = files.posts;
-  const stored = (posts: typeof files.posts, versions: [string, number][], studioEdited: string[] = []) => ({ ...files, posts, versions: new Map(versions), studioEdited: new Set(studioEdited) });
+  const stored = (posts: typeof files.posts, versions: [string, number][], studioEdited: string[] = []) => ({ ...files, posts, versions: new Map(versions), studioEdited: new Set(studioEdited), studioConcepts: new Set<string>() });
   const ids = (cat: ReturnType<typeof overlaySeed>) => new Set(cat.posts.map((p) => p.id));
 
   it("shows every file post on an empty database", () => {
@@ -215,6 +215,11 @@ describe("content files over the database (PR previews, before the seed runs)", 
   it("keeps posts that only exist in the database (made in the Studio)", () => {
     const studio = { ...a, id: "studio-only-post" };
     expect(ids(overlaySeed(stored([...files.posts, studio], [[studio.id, 1]]), files)).has("studio-only-post")).toBe(true);
+  });
+
+  it("never replaces a concept made in the Studio", () => {
+    const db = { ...stored(files.posts, []), concepts: files.concepts.map((k) => (k.id === a.conceptId ? { ...k, title: "studio title" } : k)), studioConcepts: new Set([a.conceptId]) };
+    expect(overlaySeed(db, files).concepts.find((k) => k.id === a.conceptId)?.title).toBe("studio title");
   });
 
   it("uses the files' concepts", () => {

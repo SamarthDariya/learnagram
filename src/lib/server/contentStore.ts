@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { DB } from "@/db";
 import {
   concepts,
@@ -29,6 +29,8 @@ export interface StoredCatalog extends Catalog {
   versions: Map<string, number>;
   /** posts edited in the Studio: the content files no longer change them */
   studioEdited: Set<string>;
+  /** concepts made in the Studio: the content files never replace them */
+  studioConcepts: Set<string>;
 }
 
 const opt = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
@@ -45,6 +47,7 @@ export async function loadCatalog(db: DB): Promise<StoredCatalog> {
   return {
     versions: new Map(v.map((r) => [r.id, r.version])),
     studioEdited: new Set(v.filter((r) => r.studioEditedAt).map((r) => r.id)),
+    studioConcepts: new Set(k.filter((r) => r.studioCreatedAt).map((r) => r.id)),
     creators: c.map((r) => ({
       id: r.id,
       handle: r.handle,
@@ -95,7 +98,7 @@ export interface SeedResult {
   creators: number;
   concepts: number;
   posts: number;
-  /** posts edited in the Studio whose file copy differs: the file was ignored */
+  /** posts edited in the Studio whose file changed since: the change was ignored */
   studioKept: string[];
 }
 
@@ -129,7 +132,8 @@ const postContent = (p: Omit<Post, "id" | "creatorId" | "version">) =>
  * - A post is inserted when missing, and updated only when the file's version is higher than the
  *   database's (a fix made in the files).
  * - A post edited in the Studio (studio_edited_at) is never changed by the files; when its file
- *   copy differs, it's listed in `studioKept` so the person who changed the file finds out.
+ *   copy changed since, it's listed in `studioKept` so the person who changed the file finds out.
+ * - A concept made in the Studio is never changed by the files; a file concept with its id stops the seed.
  * The same rules decide what the server shows before the seed has run (see overlaySeed).
  */
 export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
@@ -168,6 +172,16 @@ export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
           )
           .onConflictDoNothing()
           .returning({ id: creators.id });
+    // a concept made in the Studio is never replaced by a file; a file concept with the same id is a
+    // different idea under a taken id, so stop rather than attach the file's posts to it
+    const clashes = !seed.concepts.length
+      ? []
+      : await tx
+          .select({ id: concepts.id })
+          .from(concepts)
+          .where(and(inArray(concepts.id, seed.concepts.map((x) => x.id)), isNotNull(concepts.studioCreatedAt)));
+    if (clashes.length)
+      throw new Error(`These concept ids were already made in the Studio; give the content file's concept another id: ${clashes.map((r) => r.id).join(", ")}`);
     const k = !seed.concepts.length
       ? []
       : await tx
@@ -191,7 +205,7 @@ export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
               updatedAt: now,
             },
             // only rows that actually changed, so the count means something
-            setWhere: sql`(${concepts.title}, ${concepts.topic}, ${concepts.prerequisites}, ${concepts.related}) is distinct from (excluded.title, excluded.topic, excluded.prerequisites, excluded.related)`,
+            setWhere: sql`${concepts.studioCreatedAt} is null and (${concepts.title}, ${concepts.topic}, ${concepts.prerequisites}, ${concepts.related}) is distinct from (excluded.title, excluded.topic, excluded.prerequisites, excluded.related)`,
           })
           .returning({ id: concepts.id });
     const ids = seed.posts.map((x) => x.id);
@@ -201,9 +215,24 @@ export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
           .select()
           .from(posts)
           .where(and(inArray(posts.id, ids), isNotNull(posts.studioEditedAt)));
+    // Warn only when the file changed since the Studio took the post over: compare it with the last
+    // copy the files themselves supplied (a seed snapshot, published_by null), so an untouched file
+    // doesn't warn on every deploy. Without such a snapshot, compare with what the database holds.
+    const fileSnapshots = !owned.length
+      ? []
+      : await tx
+          .select({ postId: postVersions.postId, snapshot: postVersions.snapshot })
+          .from(postVersions)
+          .where(and(inArray(postVersions.postId, owned.map((r) => r.id)), isNull(postVersions.publishedBy)))
+          .orderBy(desc(postVersions.version));
+    const lastFromFiles = new Map<string, Post>();
+    for (const v of fileSnapshots) if (!lastFromFiles.has(v.postId)) lastFromFiles.set(v.postId, v.snapshot as Post);
     const fileById = new Map(seed.posts.map((x) => [x.id, x]));
     const studioKept = owned
-      .filter((r) => postContent(fileById.get(r.id)!) !== postContent({ ...r, question: r.question ?? undefined, deeper: r.deeper ?? undefined, source: r.source ?? undefined, difficulty: r.difficulty as Post["difficulty"] }))
+      .filter((r) => {
+        const before = lastFromFiles.get(r.id) ?? { ...r, question: r.question ?? undefined, deeper: r.deeper ?? undefined, source: r.source ?? undefined, difficulty: r.difficulty as Post["difficulty"] };
+        return postContent(fileById.get(r.id)!) !== postContent(before);
+      })
       .map((r) => r.id);
     const p = !seed.posts.length
       ? []

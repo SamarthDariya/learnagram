@@ -3,6 +3,7 @@
 import { topicById } from "@/content/topics";
 import type { PostView } from "@/content/types";
 import { usePosts } from "@/lib/content";
+import { safeLink } from "@/lib/urls";
 import { useStore } from "@/lib/store";
 import { BookmarkIcon } from "./icons";
 import { QuickCheck } from "./QuickCheck";
@@ -94,8 +95,8 @@ export function ConceptDetail({ concept, onOpen }: { concept: PostView; onOpen: 
         return null;
       })}
 
-      {concept.source && (
-        <a href={concept.source.url} target="_blank" rel="noopener noreferrer" className="text-sm text-muted underline underline-offset-2">
+      {concept.source && safeLink(concept.source.url) && (
+        <a href={safeLink(concept.source.url)} target="_blank" rel="noopener noreferrer" className="text-sm text-muted underline underline-offset-2">
           Source: {concept.source.title} ↗
         </a>
       )}

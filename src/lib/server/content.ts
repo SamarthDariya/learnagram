@@ -31,7 +31,7 @@ export function overlaySeed(db: StoredCatalog, files: Catalog): Catalog {
   const templates = byId(db.templates);
   for (const t of files.templates) if (t.builtIn) templates.set(t.id, t);
   const concepts = byId(db.concepts);
-  for (const c of files.concepts) concepts.set(c.id, c);
+  for (const c of files.concepts) if (!db.studioConcepts.has(c.id)) concepts.set(c.id, c);
   const creators = byId(db.creators);
   for (const c of files.creators) if (!creators.has(c.id)) creators.set(c.id, c);
   const posts = byId(db.posts);

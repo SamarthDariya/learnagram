@@ -190,6 +190,7 @@ export async function publishPost(db: DB, d: PostDraft, base: string, adminId: s
   return db.transaction(async (tx) => {
     const cur = await lockFresh(tx, d.id, base);
     if (!cur.ok) return cur;
+    if (cur.value.status === "rejected") return fail(409, "rejected", ["a rejected post goes back to draft before it can be published"]);
     const [template] = await tx.select().from(postTemplates).where(eq(postTemplates.id, d.templateId));
     const [{ last }] = await tx
       .select({ last: sql<number | null>`max(${postVersions.version})` })
@@ -243,7 +244,7 @@ export async function createConcept(db: DB, c: Concept): Promise<StudioResult<Co
   }
   const rows = await db
     .insert(concepts)
-    .values({ id: c.id, title: c.title, topic: c.topic, related: c.related ?? [], prerequisites: c.prerequisites ?? [] })
+    .values({ id: c.id, title: c.title, topic: c.topic, related: c.related ?? [], prerequisites: c.prerequisites ?? [], studioCreatedAt: new Date() })
     .onConflictDoNothing()
     .returning({ id: concepts.id });
   if (!rows.length) return fail(409, "id_taken", [`a concept with id "${c.id}" already exists`]);

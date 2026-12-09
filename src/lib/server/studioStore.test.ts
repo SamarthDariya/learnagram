@@ -7,7 +7,7 @@ import { getDb } from "@/db";
 import { events, users } from "@/db/schema";
 import { overlaySeed, seedCatalog } from "./content";
 import { deleteContent, loadCatalog, seedContent } from "./contentStore";
-import { createConcept, createDraft, getStudioPost, listStudioPosts, publishPost, saveDraft, setPostStatus } from "./studioStore";
+import { createConcept, createDraft, listConcepts, getStudioPost, listStudioPosts, publishPost, saveDraft, setPostStatus } from "./studioStore";
 
 // Integration test: needs a migrated Postgres in DATABASE_URL (CI provides one). Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -102,10 +102,38 @@ run("Creator Studio storage", () => {
 
   it("is never changed by the content files once edited in the Studio, and says so", async () => {
     const file = { ...ready, hook: "From the files", creatorId: OFFICIAL_CREATOR_ID, status: "published" as const, version: 9 };
-    const r = await seedContent(getDb(), { ...seedCatalog(), concepts: [concept], posts: [file] });
+    const r = await seedContent(getDb(), { ...seedCatalog(), concepts: [], posts: [file] });
     expect(r.studioKept).toEqual([id]);
     expect(r.posts).toBe(0);
     expect((await getStudioPost(getDb(), id))?.post).toMatchObject({ status: "draft", version: 2, hook: "A better hook?" });
+  });
+
+  it("warns only when the file changed after the Studio took the post over", async () => {
+    const seeded = `f-${tag}`;
+    const file = { ...ready, id: seeded, creatorId: OFFICIAL_CREATOR_ID, status: "published" as const, version: 1 };
+    const seedWith = (p: typeof file) => seedContent(getDb(), { ...seedCatalog(), concepts: [], posts: [p] });
+    expect((await seedWith(file)).studioKept).toEqual([]);
+    const loaded = await getStudioPost(getDb(), seeded);
+    const r = await publishPost(getDb(), { ...ready, id: seeded, hook: "Edited in the Studio?" }, loaded!.updatedAt, adminId);
+    expect(r).toMatchObject({ ok: true, value: { version: 2 } });
+    expect((await seedWith(file)).studioKept).toEqual([]); // file untouched: no warning on every deploy
+    expect((await seedWith({ ...file, hook: "Fixed in the file" })).studioKept).toEqual([seeded]);
+    await deleteContent(getDb(), { posts: [seeded] });
+  });
+
+  it("stops the seed when a content file reuses the id of a concept made in the Studio", async () => {
+    await expect(seedContent(getDb(), { ...seedCatalog(), concepts: [{ ...concept, title: "From the files" }], posts: [] })).rejects.toThrow(/made in the Studio/);
+    expect((await listConcepts(getDb())).find((k) => k.id === concept.id)?.title).toBe("Studio test");
+  });
+
+  it("won't publish a rejected post until it's back in draft", async () => {
+    const other = `r-${tag}`;
+    const made = await createDraft(getDb(), { ...ready, id: other }, OFFICIAL_CREATOR_ID);
+    if (!made.ok) throw new Error("draft not created");
+    const rejected = await setPostStatus(getDb(), other, "rejected", made.value.updatedAt);
+    if (!rejected.ok) throw new Error("not rejected");
+    expect(await publishPost(getDb(), { ...ready, id: other }, rejected.value.updatedAt, adminId)).toMatchObject({ ok: false, error: "rejected" });
+    await deleteContent(getDb(), { posts: [other] });
   });
 
   it("lists posts of every status with their recent mistake reports", async () => {

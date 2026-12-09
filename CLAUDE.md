@@ -47,7 +47,10 @@ Read this file before changing architecture, adding dependencies or adding infra
   - The preview draws slides with the feed's own `src/components/Slides.tsx`, so a preview is exactly what readers see.
   - **Once a post has been edited in the Studio, edit it there, not in the content files.** Every Studio write sets
     `posts.studio_edited_at`; from then on the seed and `overlaySeed` ignore that post's file, and the seed prints a CI
-    warning listing posts whose file copy differs.
+    warning when that file changes later. Concepts made in the Studio (`concepts.studio_created_at`) are never replaced
+    by the files; a file concept reusing such an id stops the seed (rename it).
+  - Renderers pass links and media through `src/lib/urls.ts` (drafts reach the preview before `postProblems` runs).
+  - Publishing works from draft, in review or published; a rejected post goes back to draft first.
   - Set `ADMIN_EMAILS` for Vercel **Production only**: previews share the production database, so a preview's Studio
     would edit live content.
   - Previews share the production database (#7), so the Studio on a preview deployment edits production content.

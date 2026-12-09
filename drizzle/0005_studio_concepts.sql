@@ -1,0 +1,1 @@
+ALTER TABLE "concepts" ADD COLUMN "studio_created_at" timestamp with time zone;

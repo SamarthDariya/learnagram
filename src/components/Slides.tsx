@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { PostView, Source } from "@/content/types";
 import type { Slide } from "@/lib/slides";
+import { safeLink, safeMedia } from "@/lib/urls";
 import { QuickCheck } from "./QuickCheck";
 import { Reel } from "./Reel";
 
@@ -80,12 +81,12 @@ export function SlideBody({
       return (
         <figure className="relative h-full w-full">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={b.src} alt={b.alt} className="h-full w-full object-cover" loading="lazy" />
+          <img src={safeMedia(b.src)} alt={b.alt} className="h-full w-full object-cover" loading="lazy" />
           {b.caption && <figcaption className="absolute inset-x-0 bottom-0 bg-black/55 px-4 py-3 text-sm text-white">{b.caption}</figcaption>}
         </figure>
       );
     case "video":
-      return <VideoSlide src={b.src} alt={b.alt} poster={b.poster} active={active} />;
+      return <VideoSlide src={safeMedia(b.src)} alt={b.alt} poster={safeMedia(b.poster)} active={active} />;
     case "summary":
       return (
         <div className={pad}>
@@ -226,9 +227,11 @@ export function SlideBody({
 const sideColor = (i: number, color: string) => (i === 0 ? color : i === 1 ? "var(--accent-2)" : "var(--accent)");
 
 function SourceLink({ source }: { source: Source }) {
+  const href = safeLink(source.url);
+  if (!href) return <p className="mt-4 truncate text-xs text-muted">Source: {source.title}</p>;
   return (
     <a
-      href={source.url}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()}
@@ -248,7 +251,7 @@ function SlideLabel({ color, children }: { color: string; children: React.ReactN
 }
 
 /** A video slide from a file (creator uploads, #27). Plays muted only while on screen. */
-function VideoSlide({ src, alt, poster, active }: { src: string; alt: string; poster?: string; active: boolean }) {
+function VideoSlide({ src, alt, poster, active }: { src?: string; alt: string; poster?: string; active: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = video.current;

@@ -88,6 +88,18 @@ run("Creator Studio storage", () => {
     expect((await getStudioPost(getDb(), id))?.versions.map((v) => v.version)).toEqual([2, 1]);
   });
 
+  it("refuses to publish a published post again with nothing changed (key order doesn't count)", async () => {
+    const edited = { ...ready, hook: "A better hook?" };
+    // the same content with every object's keys in another order, as jsonb might hand it back
+    const reordered = JSON.parse(JSON.stringify(edited), (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v)) as PostDraft;
+    const r = await publishPost(getDb(), reordered, base, adminId);
+    expect(r).toMatchObject({ ok: false, status: 409, error: "unchanged", problems: ["nothing changed since the published version"] });
+    const s = await getStudioPost(getDb(), id);
+    expect(s?.versions.map((v) => v.version)).toEqual([2, 1]);
+    expect(s?.post).toMatchObject({ status: "published", version: 2 });
+    expect(s?.updatedAt).toBe(base);
+  });
+
   it("unpublishes back to draft; neither the feed nor the content files bring it back", async () => {
     expect(await setPostStatus(getDb(), id, "rejected", base)).toMatchObject({ ok: false, error: "bad_move" });
     const r = await setPostStatus(getDb(), id, "draft", base);
@@ -121,6 +133,29 @@ run("Creator Studio storage", () => {
     await deleteContent(getDb(), { posts: [seeded] });
   });
 
+  it("doesn't warn on every deploy about a post that was a draft in the files (#37)", async () => {
+    const seeded = `fd-${tag}`;
+    const file = { ...ready, id: seeded, creatorId: OFFICIAL_CREATOR_ID, status: "draft" as const, version: 1 };
+    const seedWith = (p: typeof file | (Omit<typeof file, "status"> & { status: "published" })) => seedContent(getDb(), { ...seedCatalog(), concepts: [], posts: [p] });
+    try {
+      expect((await seedWith(file)).studioKept).toEqual([]);
+      // edited in the Studio, then published there (no file snapshot: the files only had a draft)
+      const loaded = await getStudioPost(getDb(), seeded);
+      const saved = await saveDraft(getDb(), { ...ready, id: seeded, hook: "Edited in the Studio?" }, loaded!.updatedAt);
+      if (!saved.ok) throw new Error("not saved");
+      expect((await seedWith(file)).studioKept).toEqual([]);
+      expect(await publishPost(getDb(), { ...ready, id: seeded, hook: "Edited in the Studio?" }, saved.value.updatedAt, adminId)).toMatchObject({ ok: true, value: { version: 1 } });
+      expect((await seedWith(file)).studioKept).toEqual([]);
+      // a changed file at the same version isn't a fix (the seed wouldn't apply it either): no warning
+      expect((await seedWith({ ...file, hook: "Reworded in the file" })).studioKept).toEqual([]);
+      // a fix in the file (higher version) that the Studio copy didn't take: warn, and keep the Studio's
+      expect((await seedWith({ ...file, status: "published", hook: "Fixed in the file", version: 2 })).studioKept).toEqual([seeded]);
+      expect((await getStudioPost(getDb(), seeded))?.post).toMatchObject({ version: 1, hook: "Edited in the Studio?" });
+    } finally {
+      await deleteContent(getDb(), { posts: [seeded] });
+    }
+  });
+
   it("stops the seed when a content file reuses the id of a concept made in the Studio", async () => {
     await expect(seedContent(getDb(), { ...seedCatalog(), concepts: [{ ...concept, title: "From the files" }], posts: [] })).rejects.toThrow(/made in the Studio/);
     expect((await listConcepts(getDb())).find((k) => k.id === concept.id)?.title).toBe("Studio test");
@@ -145,5 +180,21 @@ run("Creator Studio storage", () => {
     expect(item).toMatchObject({ status: "draft", version: 2, title: "Studio test", reports: 2 });
     const s = await getStudioPost(getDb(), id);
     expect(s?.reports.map((r) => r.reason).sort()).toEqual(["typo", "wrong"]);
+  });
+
+  it("republishes an unpublished post unchanged as the same version, and a changed one as the next", async () => {
+    const edited = { ...ready, hook: "A better hook?" };
+    const loaded = await getStudioPost(getDb(), id);
+    expect(loaded?.post).toMatchObject({ status: "draft", version: 2 });
+    const again = await publishPost(getDb(), edited, loaded!.updatedAt, adminId);
+    expect(again).toMatchObject({ ok: true, value: { version: 2 } });
+    if (!again.ok) return;
+    let s = await getStudioPost(getDb(), id);
+    expect(s?.post).toMatchObject({ status: "published", version: 2 });
+    expect(s?.versions.map((v) => v.version)).toEqual([2, 1]);
+    const changed = await publishPost(getDb(), { ...edited, takeaway: "Remember the better reason." }, again.value.updatedAt, adminId);
+    expect(changed).toMatchObject({ ok: true, value: { version: 3 } });
+    s = await getStudioPost(getDb(), id);
+    expect(s?.versions.map((v) => v.version)).toEqual([3, 2, 1]);
   });
 });

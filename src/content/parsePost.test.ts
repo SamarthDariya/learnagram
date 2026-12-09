@@ -39,6 +39,16 @@ describe("parsePostDraft", () => {
     );
   });
 
+  it("refuses highlight line numbers below 1", () => {
+    const code = (highlight: number[]) => ({ id: "x", conceptId: "c", templateId: "concept", difficulty: 1, hook: "", summary: "", takeaway: "", blocks: [{ type: "code", label: "L", language: "js", code: "a", highlight }] });
+    expect(parsePostDraft(code([1])).ok).toBe(true);
+    for (const bad of [0, -2]) {
+      const r = parsePostDraft(code([bad]));
+      expect(r.ok, String(bad)).toBe(false);
+      if (!r.ok) expect(r.problems).toEqual(["block 1 highlight 1 must be a line number (1 or more)"]);
+    }
+  });
+
   it("caps sizes", () => {
     const r = parsePostDraft({ id: "x", conceptId: "c", templateId: "concept", difficulty: 1, hook: "h".repeat(7000), summary: "", takeaway: "", blocks: Array(21).fill({ type: "takeaway" }) });
     expect(r.ok).toBe(false);

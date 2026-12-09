@@ -76,19 +76,26 @@ const parseLines = (v: string) =>
 
 /**
  * Line numbers typed as "1, 2". Keeps the text as typed (so "1," stays while you type the next
- * number) and only takes the numbers from it; follows the block when it changes elsewhere.
+ * number) and only takes the numbers from it. The text is reset only when the value changes from
+ * outside (e.g. a post loads), never by comparing it with the text: a stored value the parser
+ * would drop (0, -1) must not reset it on every render.
  */
 function LineNumbersInput({ value, onChange }: { value: number[] | undefined; onChange: (v: number[] | undefined) => void }) {
-  const [text, setText] = useState((value ?? []).join(", "));
   const key = (value ?? []).join(",");
-  if (parseLines(text).join(",") !== key) setText((value ?? []).join(", "));
+  const [text, setText] = useState((value ?? []).join(", "));
+  const [known, setKnown] = useState(key);
+  if (key !== known) {
+    setKnown(key);
+    setText((value ?? []).join(", "));
+  }
   return (
     <TextInput
       value={text}
       placeholder="e.g. 1, 2"
       onChange={(v) => {
-        setText(v);
         const nums = parseLines(v);
+        setText(v);
+        setKnown(nums.join(","));
         onChange(nums.length ? nums : undefined);
       }}
     />

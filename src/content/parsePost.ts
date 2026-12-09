@@ -41,6 +41,11 @@ class Shape {
     this.problems.push(`${where} must be a whole number`);
     return 0;
   }
+  lineNumber(v: unknown, where: string): number {
+    const n = this.int(v, where);
+    if (Number.isInteger(v) && n < 1) this.problems.push(`${where} must be a line number (1 or more)`);
+    return n;
+  }
   bool(v: unknown): boolean | undefined {
     return v === true ? true : undefined;
   }
@@ -77,7 +82,7 @@ function block(s: Shape, raw: unknown, where: string): Block | undefined {
         }),
       };
     case "code": {
-      const highlight = b.highlight === undefined ? undefined : s.arr(b.highlight, `${where} highlight`, 50).map((n, i) => s.int(n, `${where} highlight ${i + 1}`));
+      const highlight = b.highlight === undefined ? undefined : s.arr(b.highlight, `${where} highlight`, 50).map((n, i) => s.lineNumber(n, `${where} highlight ${i + 1}`));
       return {
         type: "code",
         label: label(),

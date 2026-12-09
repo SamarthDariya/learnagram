@@ -83,6 +83,20 @@ run("bulk import", () => {
     expect((await getStudioPost(getDb(), c))?.post).toMatchObject({ status: "draft", hook: "Fixed after rejection?" });
   });
 
+  it("compares an existing concept's links as sets, not in order", async () => {
+    const [k1, k2] = [{ id: `k1-${tag}`, title: "One", topic: "backend" as const }, { id: `k2-${tag}`, title: "Two", topic: "backend" as const }];
+    const k3 = { id: `k3-${tag}`, title: "Three", topic: "backend" as const, related: [k1.id, k2.id], prerequisites: [k1.id, k2.id] };
+    try {
+      expect((await go({ concepts: [k1, k2, k3], posts: [] })).problems).toEqual([]);
+      const swapped = await go({ concepts: [{ ...k3, related: [k2.id, k1.id], prerequisites: [k2.id, k1.id] }], posts: [] }, false);
+      expect(swapped.concepts).toEqual([{ id: k3.id, action: "exists" }]);
+      const fewer = await go({ concepts: [{ ...k3, related: [k2.id], prerequisites: [k1.id] }], posts: [] }, false);
+      expect(fewer.concepts).toEqual([{ id: k3.id, action: "exists", differs: ["related", "learn first"] }]);
+    } finally {
+      await deleteContent(getDb(), { concepts: [k3.id, k1.id, k2.id] });
+    }
+  });
+
   it("refuses to create a concept whose id a content file uses (before the seed adds it)", async () => {
     const fileConcept = { id: `fc-${tag}`, title: "From a content file", topic: "backend" as const };
     const files = { ...seedCatalog(), concepts: [...seedCatalog().concepts, fileConcept] };

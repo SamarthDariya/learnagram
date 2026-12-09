@@ -5,6 +5,7 @@ import { postProblems } from "@/content/postRules";
 import type { Concept, Post, PostStatus, PostTemplate, TopicId } from "@/content/types";
 import type { DB } from "@/db";
 import { concepts, events, posts, postTemplates, postVersions, users } from "@/db/schema";
+import { POST_ID, RESERVED_IDS } from "@/content/importBatch";
 
 /**
  * What the Creator Studio reads and writes (#25). Rules:
@@ -145,7 +146,8 @@ async function refsProblems(db: Pick<DB, "select">, d: PostDraft): Promise<strin
 
 /** A new draft. The id is chosen once, here, and never changes. */
 export async function createDraft(db: DB, d: PostDraft, creatorId: string): Promise<StudioResult<{ updatedAt: string }>> {
-  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(d.id)) return fail(400, "bad_id", ["id must be lowercase letters, digits and dashes"]);
+  if (!POST_ID.test(d.id)) return fail(400, "bad_id", ["id must be lowercase letters, digits and dashes"]);
+  if (RESERVED_IDS.has(d.id)) return fail(400, "bad_id", [`"${d.id}" can't be used as an id`]);
   const refs = await refsProblems(db, d);
   if (refs.length) return fail(400, "bad_refs", refs);
   const now = new Date();
@@ -225,7 +227,12 @@ export async function setPostStatus(db: DB, id: string, to: PostStatus, base: st
     if (!cur.ok) return cur;
     if (!MOVES[cur.value.status].includes(to)) return fail(400, "bad_move", [`can't go from ${cur.value.status} to ${to}`]);
     const now = new Date();
-    await tx.update(posts).set({ status: to, updatedAt: now, studioEditedAt: now }).where(eq(posts.id, id));
+    // a status change marks the post as the Studio's (so the content files leave it alone) but isn't
+    // a content edit: keep the first mark, so an imported draft that was rejected can be re-imported
+    await tx
+      .update(posts)
+      .set({ status: to, updatedAt: now, studioEditedAt: cur.value.studioEditedAt ?? now })
+      .where(eq(posts.id, id));
     return { ok: true, value: { updatedAt: now.toISOString() } };
   });
 }

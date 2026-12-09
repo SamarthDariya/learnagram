@@ -43,6 +43,13 @@
       "when": 1796809132074,
       "tag": "0005_studio_concepts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796814637129,
+      "tag": "0006_bulk_import",
+      "breakpoints": true
     }
   ]
 }

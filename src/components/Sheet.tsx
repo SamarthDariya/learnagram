@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
+import { useBackHandler } from "@/lib/backStack";
 import { CloseIcon } from "./icons";
 
 /** Bottom sheet on phones, centered panel on wider screens. */
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode }) {
+  // the phone's back button closes the sheet first
+  useBackHandler(open, onClose, 1);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();

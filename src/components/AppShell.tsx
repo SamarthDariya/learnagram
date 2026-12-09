@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useBackHandler } from "@/lib/backStack";
 import { usePost } from "@/lib/content";
 import type { FeedMode } from "@/lib/feed";
 import { useStore } from "@/lib/store";
@@ -43,6 +44,12 @@ export function AppShell() {
   }, [hydrated]);
 
   const { post: sheetConcept } = usePost(sheetId);
+
+  // Back from any other screen (another tab, a topic/path/format feed) returns to the home feed (#16).
+  useBackHandler(tab !== "feed" || mode.kind !== "discover", () => {
+    setTab("feed");
+    setMode({ kind: "discover" });
+  });
 
   // Register the service worker so the site is installable and works offline.
   useEffect(() => {

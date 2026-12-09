@@ -41,7 +41,10 @@ export function StudioList() {
     );
   }, [posts, q, filter, format]);
   const selectable = shown.filter(publishable);
-  const allShownSelected = selectable.length > 0 && selectable.every((p) => selected.has(p.id));
+  // only what's visible and publishable now counts: posts hidden by a filter, or published since,
+  // are never sent, even if they were ticked earlier
+  const chosen = selectable.filter((p) => selected.has(p.id));
+  const allShownSelected = selectable.length > 0 && chosen.length === selectable.length;
   const toggle = (id: string) =>
     setSelected((cur) => {
       const next = new Set(cur);
@@ -60,12 +63,17 @@ export function StudioList() {
     });
 
   const publishSelected = async () => {
-    const items = (posts ?? []).filter((p) => selected.has(p.id) && publishable(p)).map((p) => ({ id: p.id, base: p.updatedAt }));
+    const items = chosen.map((p) => ({ id: p.id, base: p.updatedAt }));
+    if (!items.length) return setConfirming(false);
     setBusy(true);
     const r = await studio.publishMany(items);
     setBusy(false);
     setConfirming(false);
-    if (!r.ok) return setOutcome({ published: 0, failed: [{ id: "", ok: false, problems: r.problems.length ? r.problems : [r.error] }] });
+    if (!r.ok) {
+      // some posts may have gone live before the failure: show what the server has now
+      load();
+      return setOutcome({ published: 0, failed: [{ id: "", ok: false, problems: r.problems.length ? r.problems : [r.error] }] });
+    }
     const failed = r.data.results.filter((x): x is Extract<BulkPublishResult, { ok: false }> => !x.ok);
     setOutcome({ published: r.data.results.length - failed.length, failed });
     setSelected(new Set(failed.map((x) => x.id)));
@@ -193,16 +201,16 @@ export function StudioList() {
         </div>
       )}
 
-      {selected.size > 0 && (
+      {chosen.length > 0 && (
         <div
           className="sticky bottom-0 z-10 -mx-4 mt-4 flex flex-wrap items-center gap-2 border-t border-line bg-bg/95 px-4 py-3 backdrop-blur"
           style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         >
-          <span className="text-sm">{selected.size} selected</span>
+          <span className="text-sm">{chosen.length} selected</span>
           {confirming ? (
             <>
               <button type="button" onClick={publishSelected} disabled={busy} className="brand-gradient ml-auto rounded-full px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
-                {busy ? "Publishing…" : `Yes, publish ${selected.size}`}
+                {busy ? "Publishing…" : `Yes, publish ${chosen.length}`}
               </button>
               <button type="button" onClick={() => setConfirming(false)} disabled={busy} className="rounded-full border border-line px-4 py-2 text-sm">
                 Cancel

@@ -293,16 +293,17 @@ export type BulkPublishResult = { id: string; ok: true; version: number } | { id
 export async function publishMany(db: DB, items: { id: string; base: string }[], adminId: string): Promise<BulkPublishResult[]> {
   const results: BulkPublishResult[] = [];
   for (const { id, base } of items) {
-    const s = await getStudioPost(db, id);
-    if (!s) {
+    // just the post: versions and reports (getStudioPost) aren't needed here
+    const [row] = await db.select().from(posts).where(eq(posts.id, id));
+    if (!row) {
       results.push({ id, ok: false, problems: ["no post with this id"] });
       continue;
     }
-    if (s.post.status === "published") {
+    if (row.status === "published") {
       results.push({ id, ok: false, problems: ["already published"] });
       continue;
     }
-    const p = s.post;
+    const p = toPost(row);
     const draft: PostDraft = { id: p.id, conceptId: p.conceptId, templateId: p.templateId, difficulty: p.difficulty, hook: p.hook, summary: p.summary, takeaway: p.takeaway, question: p.question, deeper: p.deeper, source: p.source, blocks: p.blocks };
     const r = await publishPost(db, draft, base, adminId);
     results.push(r.ok ? { id, ok: true, version: r.value.version } : { id, ok: false, problems: r.problems?.length ? r.problems : [r.error] });

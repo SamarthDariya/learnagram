@@ -23,6 +23,8 @@ export const seedCatalog = (): Catalog => ({ creators: seed.CREATORS, templates:
  * The database with the content files laid over it, by the same rules as the seed
  * (contentStore.seedContent): a file post wins when the database has no post with its id or an
  * older version, unless the post was edited in the Studio; built-in templates and concepts follow the files; missing creators are added.
+ * A file concept whose id was already taken by a concept made in the Studio stops the seed; here it's
+ * left out instead, with the file posts under it (otherwise they'd show under the Studio's concept).
  * After the seed has run this changes nothing. Before it (a PR preview: previews share the
  * production database and the seed only runs on main) it shows the PR's new and fixed posts.
  */
@@ -31,11 +33,14 @@ export function overlaySeed(db: StoredCatalog, files: Catalog): Catalog {
   const templates = byId(db.templates);
   for (const t of files.templates) if (t.builtIn) templates.set(t.id, t);
   const concepts = byId(db.concepts);
-  for (const c of files.concepts) if (!db.studioConcepts.has(c.id)) concepts.set(c.id, c);
+  const clashes = new Set(files.concepts.filter((c) => db.studioConcepts.has(c.id)).map((c) => c.id));
+  if (clashes.size) console.warn(`content files: these concept ids were already made in the Studio, so the files' concepts and their posts are left out until renamed: ${[...clashes].join(", ")}`);
+  for (const c of files.concepts) if (!clashes.has(c.id)) concepts.set(c.id, c);
   const creators = byId(db.creators);
   for (const c of files.creators) if (!creators.has(c.id)) creators.set(c.id, c);
   const posts = byId(db.posts);
   for (const p of files.posts) {
+    if (clashes.has(p.conceptId)) continue; // belongs to a file concept that lost its id to the Studio
     if (db.studioEdited.has(p.id)) continue; // edited in the Studio: the files no longer apply
     const stored = db.versions.get(p.id);
     if (stored !== undefined && stored >= p.version) continue;

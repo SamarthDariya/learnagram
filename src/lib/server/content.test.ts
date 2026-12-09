@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CONCEPTS, POSTS } from "@/content/catalog";
 import { PATHS, trackOfTopic } from "@/content/topics";
 import type { SceneId } from "@/content/types";
@@ -220,6 +220,23 @@ describe("content files over the database (PR previews, before the seed runs)", 
   it("never replaces a concept made in the Studio", () => {
     const db = { ...stored(files.posts, []), concepts: files.concepts.map((k) => (k.id === a.conceptId ? { ...k, title: "studio title" } : k)), studioConcepts: new Set([a.conceptId]) };
     expect(overlaySeed(db, files).concepts.find((k) => k.id === a.conceptId)?.title).toBe("studio title");
+  });
+
+  it("leaves out a file concept that reuses a Studio concept's id, with its file posts, and says so", () => {
+    // the Studio made a concept with the id of a file concept that isn't in the database yet
+    const studioConcept = { id: a.conceptId, title: "studio idea", topic: files.concepts.find((k) => k.id === a.conceptId)!.topic };
+    const studioPost = { ...a, id: "studio-post-on-clash", hook: "studio post" };
+    const db = { ...stored([studioPost], []), concepts: [studioConcept], studioConcepts: new Set([a.conceptId]) };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const out = overlaySeed(db, files);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain(a.conceptId);
+    warn.mockRestore();
+    expect(out.concepts.find((k) => k.id === a.conceptId)?.title).toBe("studio idea");
+    const served = out.posts.filter((p) => p.conceptId === a.conceptId).map((p) => p.id);
+    expect(served).toEqual(["studio-post-on-clash"]); // no file post shows up under the Studio's concept
+    const other = files.posts.find((p) => p.conceptId !== a.conceptId && p.status === "published")!;
+    expect(ids(out).has(other.id)).toBe(true); // the files' other posts still show
   });
 
   it("uses the files' concepts", () => {

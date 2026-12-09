@@ -217,7 +217,11 @@ export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
           .where(and(inArray(posts.id, ids), isNotNull(posts.studioEditedAt)));
     // Warn only when the file changed since the Studio took the post over: compare it with the last
     // copy the files themselves supplied (a seed snapshot, published_by null), so an untouched file
-    // doesn't warn on every deploy. Without such a snapshot, compare with what the database holds.
+    // doesn't warn on every deploy. Snapshots are only taken of published posts (post_versions is the
+    // publish history), so a post that was a draft in the files, or was made in the Studio, has none:
+    // comparing the file with the database row would then warn on every deploy once the Studio edits
+    // it. Instead the version decides: a file whose version is higher than the database's carries a
+    // fix the Studio copy didn't take (the same test the seed uses to apply a fix).
     const fileSnapshots = !owned.length
       ? []
       : await tx
@@ -230,8 +234,9 @@ export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
     const fileById = new Map(seed.posts.map((x) => [x.id, x]));
     const studioKept = owned
       .filter((r) => {
-        const before = lastFromFiles.get(r.id) ?? { ...r, question: r.question ?? undefined, deeper: r.deeper ?? undefined, source: r.source ?? undefined, difficulty: r.difficulty as Post["difficulty"] };
-        return postContent(fileById.get(r.id)!) !== postContent(before);
+        const file = fileById.get(r.id)!;
+        const before = lastFromFiles.get(r.id);
+        return before ? postContent(file) !== postContent(before) : file.version > r.version;
       })
       .map((r) => r.id);
     const p = !seed.posts.length

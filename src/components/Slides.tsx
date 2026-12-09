@@ -171,20 +171,23 @@ export function SlideBody({
       return (
         <div className={pad}>
           <SlideLabel color={color}>{b.label}</SlideLabel>
-          <pre
-            className={`no-scrollbar overflow-x-auto rounded-2xl border border-line bg-black/45 py-3 font-mono text-[12.5px] leading-relaxed text-fg/90 ${b.note ? "" : "my-auto"}`}
-            aria-label={b.language === "text" ? undefined : `${b.language} code`}
-          >
-            {b.code.split("\n").map((line, i) => {
-              const hot = b.highlight?.includes(i + 1);
-              return (
-                <div key={i} className={`px-4 ${hot ? "bg-bad/20" : b.highlight ? "opacity-60" : ""}`} style={hot ? { boxShadow: "inset 3px 0 0 var(--bad)" } : undefined}>
-                  {line || " "}
-                </div>
-              );
-            })}
-          </pre>
-          {b.note && <p className="mt-4 text-[15px] leading-relaxed text-fg/90">{b.note}</p>}
+          {/* the code and its note are centred together, like every other slide */}
+          <div className="my-auto">
+            <pre
+              className="no-scrollbar overflow-x-auto rounded-2xl border border-line bg-black/45 py-3 font-mono text-[12.5px] leading-relaxed text-fg/90"
+              aria-label={b.language === "text" ? undefined : `${b.language} code`}
+            >
+              {b.code.split("\n").map((line, i) => {
+                const hot = b.highlight?.includes(i + 1);
+                return (
+                  <div key={i} className={`px-4 ${hot ? "bg-bad/20" : b.highlight ? "opacity-60" : ""}`} style={hot ? { boxShadow: "inset 3px 0 0 var(--bad)" } : undefined}>
+                    {line || " "}
+                  </div>
+                );
+              })}
+            </pre>
+            {b.note && <p className="mt-4 text-[15px] leading-relaxed text-fg/90">{b.note}</p>}
+          </div>
         </div>
       );
     case "compare":

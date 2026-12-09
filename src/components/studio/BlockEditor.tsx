@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { SCENES } from "@/content/scenes";
 import type { Block, BlockType, SceneId, TemplateSlot } from "@/content/types";
 
@@ -63,6 +64,41 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
       </span>
       {children}
     </label>
+  );
+}
+
+const parseLines = (v: string) =>
+  v
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0);
+
+/**
+ * Line numbers typed as "1, 2". Keeps the text as typed (so "1," stays while you type the next
+ * number) and only takes the numbers from it. The text is reset only when the value changes from
+ * outside (e.g. a post loads), never by comparing it with the text: a stored value the parser
+ * would drop (0, -1) must not reset it on every render.
+ */
+function LineNumbersInput({ value, onChange }: { value: number[] | undefined; onChange: (v: number[] | undefined) => void }) {
+  const key = (value ?? []).join(",");
+  const [text, setText] = useState((value ?? []).join(", "));
+  const [known, setKnown] = useState(key);
+  if (key !== known) {
+    setKnown(key);
+    setText((value ?? []).join(", "));
+  }
+  return (
+    <TextInput
+      value={text}
+      placeholder="e.g. 1, 2"
+      onChange={(v) => {
+        const nums = parseLines(v);
+        setText(v);
+        setKnown(nums.join(","));
+        onChange(nums.length ? nums : undefined);
+      }}
+    />
   );
 }
 
@@ -206,17 +242,7 @@ export function BlockFields({ block, slot, onChange }: { block: Block; slot?: Te
             <TextArea value={block.code} onChange={(code) => onChange({ ...block, code })} rows={8} mono />
           </Field>
           <Field label="Highlight lines" hint="e.g. 2, 3">
-            <TextInput
-              value={(block.highlight ?? []).join(", ")}
-              onChange={(v) => {
-                const nums = v
-                  .split(/[\s,]+/)
-                  .filter(Boolean)
-                  .map(Number)
-                  .filter((n) => Number.isInteger(n));
-                onChange({ ...block, highlight: nums.length ? nums : undefined });
-              }}
-            />
+            <LineNumbersInput value={block.highlight} onChange={(highlight) => onChange({ ...block, highlight })} />
           </Field>
           <Field label="Note under the code" hint="optional">
             <TextArea value={block.note ?? ""} onChange={(note) => onChange({ ...block, note: note || undefined })} rows={2} />

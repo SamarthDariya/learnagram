@@ -145,7 +145,7 @@ export function StudioEditor({ id }: { id?: string }) {
 
   const after = (r: { ok: true; data: { updatedAt: string } } | { ok: false; error: string; problems: string[] }, done: string, next?: Partial<{ status: PostStatus; version: number }>) => {
     if (!r.ok) {
-      setNotice({ kind: "error", text: r.error === "not_ready" ? "Not ready to publish yet:" : "Couldn't save:", problems: r.problems });
+      setNotice({ kind: "error", text: r.error === "not_ready" ? "Not ready to publish yet:" : r.error === "unchanged" ? "Nothing to publish:" : "Couldn't save:", problems: r.problems });
       return false;
     }
     setBase(r.data.updatedAt);

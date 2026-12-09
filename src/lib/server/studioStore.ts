@@ -184,22 +184,39 @@ export async function saveDraft(db: DB, d: PostDraft, base: string): Promise<Stu
   });
 }
 
+/** JSON with object keys sorted (jsonb doesn't keep key order), so equal content compares equal. */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x,
+  );
+
+/** Whether two posts say the same thing: content fields only (not id, status, version or creator). */
+export const sameContent = (a: PostDraft, b: PostDraft): boolean => canonical(draftColumns(a)) === canonical(draftColumns(b));
+
 /**
  * Publishes the given content: checks it, gives it the next version, stores a snapshot and makes
  * it live. Used both for a first publish and for updating a published post.
+ * Content equal to the latest snapshot never gets a new version (#35): a published post refuses it
+ * ("unchanged"); a post unpublished back to draft and published again unchanged goes live again as
+ * that same version, with no new snapshot (it's the very text readers already had).
  */
 export async function publishPost(db: DB, d: PostDraft, base: string, adminId: string): Promise<StudioResult<{ updatedAt: string; version: number }>> {
   return db.transaction(async (tx) => {
     const cur = await lockFresh(tx, d.id, base);
     if (!cur.ok) return cur;
     if (cur.value.status === "rejected") return fail(409, "rejected", ["a rejected post goes back to draft before it can be published"]);
-    const [template] = await tx.select().from(postTemplates).where(eq(postTemplates.id, d.templateId));
-    const [{ last }] = await tx
-      .select({ last: sql<number | null>`max(${postVersions.version})` })
+    const [latest] = await tx
+      .select({ version: postVersions.version, snapshot: postVersions.snapshot })
       .from(postVersions)
-      .where(eq(postVersions.postId, d.id));
-    // never published: keep its version (1 for a new draft); otherwise one past the highest seen
-    const version = last === null ? cur.value.version : Math.max(last, cur.value.version) + 1;
+      .where(eq(postVersions.postId, d.id))
+      .orderBy(desc(postVersions.version))
+      .limit(1);
+    const unchanged = !!latest && sameContent(d, latest.snapshot);
+    if (unchanged && cur.value.status === "published") return fail(409, "unchanged", ["nothing changed since the published version"]);
+    const [template] = await tx.select().from(postTemplates).where(eq(postTemplates.id, d.templateId));
+    // never published: keep its version (1 for a new draft); unchanged: the snapshot's version;
+    // otherwise one past the highest seen
+    const version = !latest ? cur.value.version : unchanged ? latest.version : Math.max(latest.version, cur.value.version) + 1;
     const post: Post = { ...d, creatorId: cur.value.creatorId, status: "published", version };
     const problems = [...(await refsProblems(tx, d)), ...postProblems(post, template)];
     if (problems.length) return fail(400, "not_ready", problems);
@@ -208,7 +225,7 @@ export async function publishPost(db: DB, d: PostDraft, base: string, adminId: s
       .update(posts)
       .set({ ...draftColumns(d), status: "published", version, updatedAt: now, studioEditedAt: now, publishedAt: cur.value.publishedAt ?? now })
       .where(eq(posts.id, d.id));
-    await tx.insert(postVersions).values({ postId: d.id, version, snapshot: post, publishedBy: adminId });
+    if (!unchanged) await tx.insert(postVersions).values({ postId: d.id, version, snapshot: post, publishedBy: adminId });
     return { ok: true, value: { updatedAt: now.toISOString(), version } };
   });
 }

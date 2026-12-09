@@ -84,7 +84,11 @@ async function plan(tx: Tx, batch: Batch, files: Catalog): Promise<ImportReport>
     concepts: batch.concepts.map((c): ConceptAction => {
       const saved = savedConcept.get(c.id);
       if (!saved) return { id: c.id, action: "create" };
-      const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+      // links are sets: the same concepts in another order aren't a difference
+      const same = (a: string[], b: string[]) => {
+        const [x, y] = [[...a].sort(), [...b].sort()];
+        return x.length === y.length && x.every((v, i) => v === y[i]);
+      };
       const differs = [
         saved.title !== c.title && "title",
         saved.topic !== c.topic && "topic",

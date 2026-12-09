@@ -1,19 +1,30 @@
 /**
- * Checks bulk-import batches (#26) without a database: `npm run content:check -- batch.json …`.
+ * Checks bulk-import batches (#26) without a database: `npm run content:check -- <file or folder> …`.
+ * A folder means every .json file in it; an empty folder is fine (nothing to check).
  * Same rules as the Studio's Import page, against the concepts and formats in the content files.
  * Concepts made only in the Studio aren't known here: add them to the batch, or use Check in the
  * Studio. Exits non-zero if any batch can't be imported.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { checkBatch, parseBatch } from "../src/content/importBatch";
 import { TOPICS } from "../src/content/topics";
 import { seedCatalog } from "../src/lib/server/content";
 
-const files = process.argv.slice(2);
-if (!files.length) {
-  console.error("Usage: npm run content:check -- <batch.json> [more.json]");
+const args = process.argv.slice(2);
+if (!args.length) {
+  console.error("Usage: npm run content:check -- <batch.json | folder> [more]");
   process.exit(2);
 }
+const files = args.flatMap((a) =>
+  statSync(a, { throwIfNoEntry: false })?.isDirectory()
+    ? readdirSync(a)
+        .filter((f) => f.endsWith(".json"))
+        .sort()
+        .map((f) => join(a, f))
+    : [a],
+);
+if (!files.length) console.log("No batches to check.");
 const seed = seedCatalog();
 let failed = false;
 for (const file of files) {

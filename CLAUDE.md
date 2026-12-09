@@ -59,7 +59,7 @@ Read this file before changing architecture, adding dependencies or adding infra
   Import writes it in one transaction. Posts always land as **drafts** of the official creator, owned by the Studio
   (`studio_edited_at`, `imported_at`); importing a fixed batch again updates drafts that nobody edited since, never a
   published post or one that wasn't imported. Concepts are created when missing, never changed.
-  - AI-drafted batches go in `content-drafts/` (see `example-batch.json`); `npm run content:check -- <files>` checks them
+  - AI-drafted batches go in `content-drafts/` (see `example-batch.json`); `npm run content:check -- <files or folder>` checks them
     without a database, and CI checks every file there. Real-world stories still need their source checked by a person.
 - **Blocks and formats (#11):** a post is cover (hook) → ordered `blocks` (one slide each) → quick check. A format is a
   **template** (`PostTemplate`): which block types a post needs, in what order (`slots`). The built-in ones are `concept`,

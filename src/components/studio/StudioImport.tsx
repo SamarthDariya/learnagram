@@ -121,6 +121,20 @@ export function StudioImport() {
             {counts.concepts ? `, ${counts.concepts} new concept${counts.concepts === 1 ? "" : "s"}` : ""}.
             {done && " They're drafts: review and publish them from the posts list."}
           </p>
+          {report.concepts.some((c) => c.differs) && (
+            <div className="mt-3 rounded-xl border border-line bg-surface p-3 text-xs text-muted">
+              <p className="font-semibold text-fg">Concepts that already exist are left as they are. These differ from the batch:</p>
+              <ul className="mt-1 list-disc pl-5">
+                {report.concepts
+                  .filter((c) => c.differs)
+                  .map((c) => (
+                    <li key={c.id}>
+                      <span className="font-mono">{c.id}</span>: {c.differs!.join(", ")}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
           <ul className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line">
             {report.posts.map((p) => (
               <li key={p.id} className="bg-surface px-4 py-3 text-sm">

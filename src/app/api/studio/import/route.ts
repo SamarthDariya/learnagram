@@ -4,8 +4,7 @@ import { MAX_BATCH_BYTES, parseBatch } from "@/content/importBatch";
 import { TOPICS } from "@/content/topics";
 import { getDb } from "@/db";
 import { NO_STORE, requireAdmin } from "@/lib/server/admin";
-import { forgetContent } from "@/lib/server/content";
-import { importBatch } from "@/lib/server/importStore";
+import { importBatch, isIdClash } from "@/lib/server/importStore";
 import { readJson } from "@/lib/server/readJson";
 
 /**
@@ -21,8 +20,15 @@ export async function POST(req: Request) {
   const batch = parseBatch(r.batch, TOPICS.map((t) => t.id));
   if (!batch.ok) return NextResponse.json({ error: "invalid", problems: batch.problems }, { status: 400, headers: NO_STORE });
   const write = r.write === true;
-  const report = await importBatch(getDb(), batch.value, { write, creatorId: OFFICIAL_CREATOR_ID });
+  let report;
+  try {
+    report = await importBatch(getDb(), batch.value, { write, creatorId: OFFICIAL_CREATOR_ID });
+  } catch (e) {
+    if (!isIdClash(e)) throw e;
+    const problems = ["a post or concept with one of these ids was created while importing: press Check again"];
+    return NextResponse.json({ error: "changed", problems }, { status: 409, headers: NO_STORE });
+  }
   if (report.problems.length) return NextResponse.json({ error: "invalid", problems: report.problems, report }, { status: 400, headers: NO_STORE });
-  if (write) forgetContent();
+  // drafts and new concepts aren't served, so the feed's cache has nothing to forget
   return NextResponse.json({ report, written: write }, { headers: NO_STORE });
 }

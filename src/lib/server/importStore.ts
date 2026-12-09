@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { checkBatch, type Batch } from "@/content/importBatch";
 import type { PostDraft } from "@/content/parsePost";
 import type { PostStatus } from "@/content/types";
@@ -18,7 +18,8 @@ import type { Catalog } from "./contentStore";
  */
 
 export type PostAction = { id: string; action: "create" | "update" | "skip"; reason?: string; notReady: string[] };
-export type ConceptAction = { id: string; action: "create" | "exists" };
+/** `differs`: fields where the batch's concept isn't what's saved (left unchanged; edit it elsewhere) */
+export type ConceptAction = { id: string; action: "create" | "exists"; differs?: string[] };
 export interface ImportReport {
   problems: string[];
   posts: PostAction[];
@@ -50,11 +51,12 @@ const skipReason = (row: { status: PostStatus; importedAt: Date | null; studioEd
 async function plan(tx: Tx, batch: Batch, files: Catalog): Promise<ImportReport> {
   const ids = batch.posts.map((p) => p.id);
   const [conceptRows, templateRows, postRows] = await Promise.all([
-    tx.select({ id: concepts.id }).from(concepts),
+    tx.select().from(concepts),
     tx.select().from(postTemplates),
     ids.length ? tx.select().from(posts).where(inArray(posts.id, ids)).for("update") : Promise.resolve([]),
   ]);
   const existingConcepts = new Set(conceptRows.map((r) => r.id));
+  const savedConcept = new Map(conceptRows.map((r) => [r.id, r]));
   const fileIds = new Set(files.posts.map((p) => p.id));
   const fileConcepts = new Set(files.concepts.map((c) => c.id));
   const check = checkBatch(batch, {
@@ -79,13 +81,34 @@ async function plan(tx: Tx, batch: Batch, files: Catalog): Promise<ImportReport>
   return {
     problems,
     posts: postActions,
-    concepts: batch.concepts.map((c) => ({ id: c.id, action: existingConcepts.has(c.id) ? "exists" : "create" })),
+    concepts: batch.concepts.map((c): ConceptAction => {
+      const saved = savedConcept.get(c.id);
+      if (!saved) return { id: c.id, action: "create" };
+      const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+      const differs = [
+        saved.title !== c.title && "title",
+        saved.topic !== c.topic && "topic",
+        !same(saved.related, c.related ?? []) && "related",
+        !same(saved.prerequisites, c.prerequisites ?? []) && "learn first",
+      ].filter((x): x is string => !!x);
+      return differs.length ? { id: c.id, action: "exists", differs } : { id: c.id, action: "exists" };
+    }),
   };
+}
+
+/** Postgres unique violation: a Studio draft or concept took one of the batch's ids meanwhile. */
+export function isIdClash(e: unknown): boolean {
+  // drizzle wraps the driver's error (DrizzleQueryError) and keeps it as `cause`
+  for (let x = e, depth = 0; x && typeof x === "object" && depth < 3; x = (x as { cause?: unknown }).cause, depth++)
+    if ((x as { code?: unknown }).code === "23505") return true;
+  return false;
 }
 
 /** Checks a batch against the database; with `write`, imports it (all or nothing). */
 export async function importBatch(db: DB, batch: Batch, opts: { write: boolean; creatorId: string; files?: Catalog }): Promise<ImportReport> {
   return db.transaction(async (tx) => {
+    // one import at a time: two imports of the same new ids would otherwise both plan "create"
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('learnagram:import'))`);
     const report = await plan(tx, batch, opts.files ?? seedCatalog());
     if (!opts.write || report.problems.length) return report;
     const now = new Date();

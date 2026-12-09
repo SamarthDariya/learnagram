@@ -62,8 +62,9 @@ run("bulk import", () => {
     const pb = await getStudioPost(getDb(), b);
     expect((await saveDraft(getDb(), post(b, "Edited in the Studio?"), pb!.updatedAt)).ok).toBe(true);
 
-    const r = await go(batch("A fixed hook?"));
-    expect(r.concepts).toEqual([{ id: concept.id, action: "exists" }]);
+    const r = await go({ ...batch("A fixed hook?"), concepts: [{ ...concept, title: "Renamed in the batch" }] });
+    // an existing concept isn't changed, but the report says how the batch's copy differs
+    expect(r.concepts).toEqual([{ id: concept.id, action: "exists", differs: ["title"] }]);
     expect(r.posts).toEqual([
       expect.objectContaining({ id: a, action: "skip", reason: "already published: change it in the Studio" }),
       expect.objectContaining({ id: b, action: "skip", reason: "edited in the Studio since it was imported" }),
@@ -99,6 +100,13 @@ run("bulk import", () => {
     const free = await go({ concepts: [], posts: [{ ...post(file.id), conceptId: concept.id }] }, false);
     const inDb = !!(await getStudioPost(getDb(), file.id));
     if (!inDb) expect(free.problems).toEqual([`post ${file.id}: this id belongs to a content file`]);
+  });
+
+  it("runs two imports of the same new ids one after the other", async () => {
+    const id = `ix-${tag}`;
+    const both = await Promise.all([go({ concepts: [], posts: [post(id)] }), go({ concepts: [], posts: [post(id)] })]);
+    expect(both.map((r) => r.posts[0].action).sort()).toEqual(["create", "update"]);
+    await deleteContent(getDb(), { posts: [id] });
   });
 
   it("imports nothing when anything is wrong", async () => {

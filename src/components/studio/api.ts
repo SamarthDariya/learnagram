@@ -37,7 +37,7 @@ export interface ListItem {
 export interface ImportReport {
   problems: string[];
   posts: { id: string; action: "create" | "update" | "skip"; reason?: string; notReady: string[] }[];
-  concepts: { id: string; action: "create" | "exists" }[];
+  concepts: { id: string; action: "create" | "exists"; differs?: string[] }[];
 }
 
 export interface Loaded {

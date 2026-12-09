@@ -1,4 +1,6 @@
+import { SCENES } from "./scenes";
 import type { Block, Post, PostTemplate, TemplateSlot } from "./types";
+import { isHttps, isLocalPath } from "@/lib/urls";
 
 /**
  * The one set of rules a post must pass before it's published. Used by the content tests,
@@ -9,7 +11,6 @@ import type { Block, Post, PostTemplate, TemplateSlot } from "./types";
 const LIMITS = { hook: 160, summary: 1200, takeaway: 240, deeper: 3000, label: 60, text: 1400, item: 300, code: 4000, caption: 110 };
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-const isHttps = (url: string) => /^https:\/\/[^\s]+$/.test(url);
 
 function text(errors: string[], where: string, value: unknown, max: number) {
   if (typeof value !== "string" || !value.trim()) errors.push(`${where} is empty`);
@@ -74,13 +75,17 @@ export function blockProblems(b: Block, where: string, slot?: TemplateSlot): str
         text(e, `${where} option ${i + 1} text`, o.text, LIMITS.item);
       });
       break;
-    case "diagram":
-      if (!b.steps.length) e.push(`${where} has no captions`);
+    case "diagram": {
+      const scene = SCENES[b.scene];
+      if (!scene) e.push(`${where} uses an unknown diagram "${b.scene}"`);
+      else if (b.steps.length !== scene.steps) e.push(`${where} needs exactly ${scene.steps} captions, one per step (has ${b.steps.length})`);
       b.steps.forEach((c, i) => text(e, `${where} caption ${i + 1}`, c, LIMITS.caption));
       break;
+    }
     case "image":
     case "video":
-      if (!isHttps(b.src) && !b.src.startsWith("/")) e.push(`${where} source must be an https URL`);
+      if (!isHttps(b.src) && !isLocalPath(b.src)) e.push(`${where} source must be an https URL`);
+      if (b.type === "video" && b.poster !== undefined && !isHttps(b.poster) && !isLocalPath(b.poster)) e.push(`${where} poster must be an https URL`);
       text(e, `${where} alt text`, b.alt, 300);
       break;
     default:

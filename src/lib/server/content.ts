@@ -22,7 +22,7 @@ export const seedCatalog = (): Catalog => ({ creators: seed.CREATORS, templates:
 /**
  * The database with the content files laid over it, by the same rules as the seed
  * (contentStore.seedContent): a file post wins when the database has no post with its id or an
- * older version; built-in templates and concepts follow the files; missing creators are added.
+ * older version, unless the post was edited in the Studio; built-in templates and concepts follow the files; missing creators are added.
  * After the seed has run this changes nothing. Before it (a PR preview: previews share the
  * production database and the seed only runs on main) it shows the PR's new and fixed posts.
  */
@@ -31,11 +31,12 @@ export function overlaySeed(db: StoredCatalog, files: Catalog): Catalog {
   const templates = byId(db.templates);
   for (const t of files.templates) if (t.builtIn) templates.set(t.id, t);
   const concepts = byId(db.concepts);
-  for (const c of files.concepts) concepts.set(c.id, c);
+  for (const c of files.concepts) if (!db.studioConcepts.has(c.id)) concepts.set(c.id, c);
   const creators = byId(db.creators);
   for (const c of files.creators) if (!creators.has(c.id)) creators.set(c.id, c);
   const posts = byId(db.posts);
   for (const p of files.posts) {
+    if (db.studioEdited.has(p.id)) continue; // edited in the Studio: the files no longer apply
     const stored = db.versions.get(p.id);
     if (stored !== undefined && stored >= p.version) continue;
     if (p.status === "published") posts.set(p.id, p);

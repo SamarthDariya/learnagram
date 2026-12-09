@@ -1,0 +1,149 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { OFFICIAL_CREATOR_ID } from "@/content/catalog";
+import type { PostDraft } from "@/content/parsePost";
+import { getDb } from "@/db";
+import { events, users } from "@/db/schema";
+import { overlaySeed, seedCatalog } from "./content";
+import { deleteContent, loadCatalog, seedContent } from "./contentStore";
+import { createConcept, createDraft, listConcepts, getStudioPost, listStudioPosts, publishPost, saveDraft, setPostStatus } from "./studioStore";
+
+// Integration test: needs a migrated Postgres in DATABASE_URL (CI provides one). Skipped otherwise.
+const run = process.env.DATABASE_URL ? describe : describe.skip;
+
+run("Creator Studio storage", () => {
+  const tag = randomUUID().slice(0, 8);
+  const adminId = `admin-${tag}`;
+  const concept = { id: `c-${tag}`, title: "Studio test", topic: "backend" as const };
+  const id = `s-${tag}`;
+  const ready: PostDraft = {
+    id,
+    conceptId: concept.id,
+    templateId: "concept",
+    difficulty: 1,
+    hook: "Why does this happen?",
+    summary: "Because of a reason explained here.",
+    takeaway: "Remember the reason.",
+    blocks: [{ type: "summary", label: "How it works" }, { type: "code", label: "Example", language: "text", code: "1 + 1 = 2" }, { type: "takeaway" }],
+  };
+  const unfinished: PostDraft = { ...ready, hook: "", blocks: [] };
+  let base = "";
+
+  beforeAll(async () => {
+    // templates and the official creator come from the seed
+    await seedContent(getDb(), { ...seedCatalog(), concepts: [], posts: [] });
+    await getDb().insert(users).values({ id: adminId, email: `${adminId}@test.local` });
+  });
+  afterAll(async () => {
+    await getDb().delete(events).where(eq(events.anonId, `t-${tag}`));
+    await deleteContent(getDb(), { posts: [id], concepts: [concept.id, `c2-${tag}`] });
+    await getDb().delete(users).where(eq(users.id, adminId));
+  });
+
+  it("creates concepts once, and only with links to concepts that exist", async () => {
+    expect((await createConcept(getDb(), concept)).ok).toBe(true);
+    expect(await createConcept(getDb(), concept)).toMatchObject({ ok: false, status: 409 });
+    expect(await createConcept(getDb(), { id: `c2-${tag}`, title: "x", topic: "backend", related: ["no-such-concept"] })).toMatchObject({ ok: false, error: "bad_refs" });
+  });
+
+  it("creates an unfinished draft, once per id", async () => {
+    const r = await createDraft(getDb(), unfinished, OFFICIAL_CREATOR_ID);
+    expect(r.ok).toBe(true);
+    if (r.ok) base = r.value.updatedAt;
+    expect(await createDraft(getDb(), unfinished, OFFICIAL_CREATOR_ID)).toMatchObject({ ok: false, status: 409, error: "id_taken" });
+    expect(await createDraft(getDb(), { ...unfinished, id: `x-${tag}`, conceptId: "no-such-concept" }, OFFICIAL_CREATOR_ID)).toMatchObject({ ok: false, error: "bad_refs" });
+    const s = await getStudioPost(getDb(), id);
+    expect(s?.post).toMatchObject({ status: "draft", version: 1, hook: "" });
+  });
+
+  it("refuses a save based on an old copy", async () => {
+    expect(await saveDraft(getDb(), ready, "2000-01-01T00:00:00.000Z")).toMatchObject({ ok: false, status: 409, error: "changed" });
+    const r = await saveDraft(getDb(), ready, base);
+    expect(r.ok).toBe(true);
+    if (r.ok) base = r.value.updatedAt;
+  });
+
+  it("won't publish a post that breaks the post rules", async () => {
+    const r = await publishPost(getDb(), unfinished, base, adminId);
+    expect(r).toMatchObject({ ok: false, error: "not_ready" });
+    if (!r.ok) expect(r.problems).toEqual(expect.arrayContaining(["hook is empty"]));
+  });
+
+  it("publishes as version 1 with a snapshot, and serves it", async () => {
+    const r = await publishPost(getDb(), ready, base, adminId);
+    expect(r).toMatchObject({ ok: true, value: { version: 1 } });
+    if (r.ok) base = r.value.updatedAt;
+    const s = await getStudioPost(getDb(), id);
+    expect(s?.versions).toEqual([expect.objectContaining({ version: 1, publishedBy: `${adminId}@test.local` })]);
+    expect((await loadCatalog(getDb())).posts.find((p) => p.id === id)).toMatchObject({ status: "published", version: 1, hook: ready.hook });
+  });
+
+  it("changes a published post only by publishing again, with the next version", async () => {
+    const edited = { ...ready, hook: "A better hook?" };
+    expect(await saveDraft(getDb(), edited, base)).toMatchObject({ ok: false, error: "published" });
+    const r = await publishPost(getDb(), edited, base, adminId);
+    expect(r).toMatchObject({ ok: true, value: { version: 2 } });
+    if (r.ok) base = r.value.updatedAt;
+    expect((await getStudioPost(getDb(), id))?.versions.map((v) => v.version)).toEqual([2, 1]);
+  });
+
+  it("unpublishes back to draft; neither the feed nor the content files bring it back", async () => {
+    expect(await setPostStatus(getDb(), id, "rejected", base)).toMatchObject({ ok: false, error: "bad_move" });
+    const r = await setPostStatus(getDb(), id, "draft", base);
+    expect(r.ok).toBe(true);
+    if (r.ok) base = r.value.updatedAt;
+    const stored = await loadCatalog(getDb());
+    expect(stored.posts.some((p) => p.id === id)).toBe(false);
+    // a content file with the same id and an older version must not resurrect it
+    const files = { ...seedCatalog(), concepts: [...seedCatalog().concepts, concept], posts: [{ ...ready, creatorId: OFFICIAL_CREATOR_ID, status: "published" as const, version: 1 }] };
+    expect(overlaySeed(stored, files).posts.some((p) => p.id === id)).toBe(false);
+  });
+
+  it("is never changed by the content files once edited in the Studio, and says so", async () => {
+    const file = { ...ready, hook: "From the files", creatorId: OFFICIAL_CREATOR_ID, status: "published" as const, version: 9 };
+    const r = await seedContent(getDb(), { ...seedCatalog(), concepts: [], posts: [file] });
+    expect(r.studioKept).toEqual([id]);
+    expect(r.posts).toBe(0);
+    expect((await getStudioPost(getDb(), id))?.post).toMatchObject({ status: "draft", version: 2, hook: "A better hook?" });
+  });
+
+  it("warns only when the file changed after the Studio took the post over", async () => {
+    const seeded = `f-${tag}`;
+    const file = { ...ready, id: seeded, creatorId: OFFICIAL_CREATOR_ID, status: "published" as const, version: 1 };
+    const seedWith = (p: typeof file) => seedContent(getDb(), { ...seedCatalog(), concepts: [], posts: [p] });
+    expect((await seedWith(file)).studioKept).toEqual([]);
+    const loaded = await getStudioPost(getDb(), seeded);
+    const r = await publishPost(getDb(), { ...ready, id: seeded, hook: "Edited in the Studio?" }, loaded!.updatedAt, adminId);
+    expect(r).toMatchObject({ ok: true, value: { version: 2 } });
+    expect((await seedWith(file)).studioKept).toEqual([]); // file untouched: no warning on every deploy
+    expect((await seedWith({ ...file, hook: "Fixed in the file" })).studioKept).toEqual([seeded]);
+    await deleteContent(getDb(), { posts: [seeded] });
+  });
+
+  it("stops the seed when a content file reuses the id of a concept made in the Studio", async () => {
+    await expect(seedContent(getDb(), { ...seedCatalog(), concepts: [{ ...concept, title: "From the files" }], posts: [] })).rejects.toThrow(/made in the Studio/);
+    expect((await listConcepts(getDb())).find((k) => k.id === concept.id)?.title).toBe("Studio test");
+  });
+
+  it("won't publish a rejected post until it's back in draft", async () => {
+    const other = `r-${tag}`;
+    const made = await createDraft(getDb(), { ...ready, id: other }, OFFICIAL_CREATOR_ID);
+    if (!made.ok) throw new Error("draft not created");
+    const rejected = await setPostStatus(getDb(), other, "rejected", made.value.updatedAt);
+    if (!rejected.ok) throw new Error("not rejected");
+    expect(await publishPost(getDb(), { ...ready, id: other }, rejected.value.updatedAt, adminId)).toMatchObject({ ok: false, error: "rejected" });
+    await deleteContent(getDb(), { posts: [other] });
+  });
+
+  it("lists posts of every status with their recent mistake reports", async () => {
+    await getDb().insert(events).values([
+      { eventId: `e1-${tag}`, anonId: `t-${tag}`, sessionId: "s", type: "report", conceptId: concept.id, props: { post: id, v: 1, reason: "typo", slide: "summary" }, clientTs: new Date() },
+      { eventId: `e2-${tag}`, anonId: `t-${tag}`, sessionId: "s", type: "report", conceptId: concept.id, props: { post: id, v: 2, reason: "wrong", slide: "cover" }, clientTs: new Date() },
+    ]);
+    const item = (await listStudioPosts(getDb())).find((p) => p.id === id);
+    expect(item).toMatchObject({ status: "draft", version: 2, title: "Studio test", reports: 2 });
+    const s = await getStudioPost(getDb(), id);
+    expect(s?.reports.map((r) => r.reason).sort()).toEqual(["typo", "wrong"]);
+  });
+});

@@ -220,6 +220,8 @@ export const concepts = pgTable("concepts", {
   topic: text("topic").notNull(),
   prerequisites: text("prerequisites").array().notNull().default([]),
   related: text("related").array().notNull().default([]),
+  /** set when made in the Studio: the content files never replace it (a file concept with the same id is a clash) */
+  studioCreatedAt: timestamp("studio_created_at", { mode: "date", withTimezone: true }),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 });
@@ -250,6 +252,8 @@ export const posts = pgTable(
     source: jsonb("source").$type<Source>(),
     /** set by bulk import so re-importing a batch updates its drafts (#26) */
     externalId: text("external_id").unique(),
+    /** set by every Studio write: from then on the post belongs to the Studio and the content files no longer change it */
+    studioEditedAt: timestamp("studio_edited_at", { mode: "date", withTimezone: true }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     publishedAt: timestamp("published_at", { mode: "date", withTimezone: true }),

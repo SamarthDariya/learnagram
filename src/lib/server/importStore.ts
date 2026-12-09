@@ -6,13 +6,15 @@ import type { PostStatus } from "@/content/types";
 import type { DB } from "@/db";
 import { concepts, posts, postTemplates } from "@/db/schema";
 import { seedCatalog } from "./content";
+import type { Catalog } from "./contentStore";
 
 /**
  * Bulk import (#26). Every post lands as a draft of the official creator, owned by the Studio
  * (the content files never change it). Importing the same batch again updates its drafts, but
  * (back to draft) but never a post that is published, was edited in the Studio since its import,
  * or wasn't imported.
- * Concepts in the batch are created when missing; an existing concept is left as it is.
+ * Concepts in the batch are created when missing (never with a content file's id); an existing
+ * concept is left as it is. A status change in the Studio (e.g. reject) isn't an edit here.
  */
 
 export type PostAction = { id: string; action: "create" | "update" | "skip"; reason?: string; notReady: string[] };
@@ -45,7 +47,7 @@ const skipReason = (row: { status: PostStatus; importedAt: Date | null; studioEd
   return undefined;
 };
 
-async function plan(tx: Tx, batch: Batch): Promise<ImportReport> {
+async function plan(tx: Tx, batch: Batch, files: Catalog): Promise<ImportReport> {
   const ids = batch.posts.map((p) => p.id);
   const [conceptRows, templateRows, postRows] = await Promise.all([
     tx.select({ id: concepts.id }).from(concepts),
@@ -53,7 +55,8 @@ async function plan(tx: Tx, batch: Batch): Promise<ImportReport> {
     ids.length ? tx.select().from(posts).where(inArray(posts.id, ids)).for("update") : Promise.resolve([]),
   ]);
   const existingConcepts = new Set(conceptRows.map((r) => r.id));
-  const fileIds = new Set(seedCatalog().posts.map((p) => p.id));
+  const fileIds = new Set(files.posts.map((p) => p.id));
+  const fileConcepts = new Set(files.concepts.map((c) => c.id));
   const check = checkBatch(batch, {
     concepts: existingConcepts,
     templates: new Map(
@@ -70,6 +73,9 @@ async function plan(tx: Tx, batch: Batch): Promise<ImportReport> {
     const reason = skipReason(row);
     return reason ? { id: p.id, action: "skip", reason, notReady } : { id: p.id, action: "update", notReady };
   });
+  // a content file's concept that the seed hasn't added yet: creating it here would make it a
+  // Studio concept, and the next seed would stop on the clash
+  for (const c of batch.concepts) if (fileConcepts.has(c.id) && !existingConcepts.has(c.id)) problems.push(`concept ${c.id}: this id belongs to a content file`);
   return {
     problems,
     posts: postActions,
@@ -78,9 +84,9 @@ async function plan(tx: Tx, batch: Batch): Promise<ImportReport> {
 }
 
 /** Checks a batch against the database; with `write`, imports it (all or nothing). */
-export async function importBatch(db: DB, batch: Batch, opts: { write: boolean; creatorId: string }): Promise<ImportReport> {
+export async function importBatch(db: DB, batch: Batch, opts: { write: boolean; creatorId: string; files?: Catalog }): Promise<ImportReport> {
   return db.transaction(async (tx) => {
-    const report = await plan(tx, batch);
+    const report = await plan(tx, batch, opts.files ?? seedCatalog());
     if (!opts.write || report.problems.length) return report;
     const now = new Date();
     const newConcepts = batch.concepts.filter((c) => report.concepts.some((a) => a.id === c.id && a.action === "create"));

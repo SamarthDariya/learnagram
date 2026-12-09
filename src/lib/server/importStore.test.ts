@@ -4,11 +4,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { OFFICIAL_CREATOR_ID } from "@/content/catalog";
 import type { Batch } from "@/content/importBatch";
 import { getDb } from "@/db";
-import { posts, users } from "@/db/schema";
+import { concepts, posts, users } from "@/db/schema";
 import { seedCatalog } from "./content";
 import { deleteContent, loadCatalog, seedContent } from "./contentStore";
 import { importBatch } from "./importStore";
-import { getStudioPost, publishPost, saveDraft } from "./studioStore";
+import { getStudioPost, publishPost, saveDraft, setPostStatus } from "./studioStore";
 
 // Integration test: needs a migrated Postgres in DATABASE_URL (CI provides one). Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -72,6 +72,22 @@ run("bulk import", () => {
     expect((await getStudioPost(getDb(), a))?.post.hook).toBe("Why does this happen?");
     expect((await getStudioPost(getDb(), b))?.post.hook).toBe("Edited in the Studio?");
     expect((await getStudioPost(getDb(), c))?.post).toMatchObject({ hook: "A fixed hook?", status: "draft" });
+  });
+
+  it("puts a rejected import back in draft when the batch is imported again", async () => {
+    const pc = await getStudioPost(getDb(), c);
+    expect((await setPostStatus(getDb(), c, "rejected", pc!.updatedAt)).ok).toBe(true);
+    const r = await go({ concepts: [], posts: [post(c, "Fixed after rejection?")] });
+    expect(r.posts[0]).toMatchObject({ id: c, action: "update" });
+    expect((await getStudioPost(getDb(), c))?.post).toMatchObject({ status: "draft", hook: "Fixed after rejection?" });
+  });
+
+  it("refuses to create a concept whose id a content file uses (before the seed adds it)", async () => {
+    const fileConcept = { id: `fc-${tag}`, title: "From a content file", topic: "backend" as const };
+    const files = { ...seedCatalog(), concepts: [...seedCatalog().concepts, fileConcept] };
+    const r = await importBatch(getDb(), { concepts: [{ ...fileConcept, title: "Imported" }], posts: [] }, { write: true, creatorId: OFFICIAL_CREATOR_ID, files });
+    expect(r.problems).toEqual([`concept ${fileConcept.id}: this id belongs to a content file`]);
+    expect(await getDb().select().from(concepts).where(eq(concepts.id, fileConcept.id))).toEqual([]);
   });
 
   it("never touches posts that weren't imported, or content-file ids", async () => {

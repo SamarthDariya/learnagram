@@ -227,7 +227,12 @@ export async function setPostStatus(db: DB, id: string, to: PostStatus, base: st
     if (!cur.ok) return cur;
     if (!MOVES[cur.value.status].includes(to)) return fail(400, "bad_move", [`can't go from ${cur.value.status} to ${to}`]);
     const now = new Date();
-    await tx.update(posts).set({ status: to, updatedAt: now, studioEditedAt: now }).where(eq(posts.id, id));
+    // a status change marks the post as the Studio's (so the content files leave it alone) but isn't
+    // a content edit: keep the first mark, so an imported draft that was rejected can be re-imported
+    await tx
+      .update(posts)
+      .set({ status: to, updatedAt: now, studioEditedAt: cur.value.studioEditedAt ?? now })
+      .where(eq(posts.id, id));
     return { ok: true, value: { updatedAt: now.toISOString() } };
   });
 }

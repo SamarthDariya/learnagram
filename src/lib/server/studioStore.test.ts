@@ -7,7 +7,7 @@ import { getDb } from "@/db";
 import { events, users } from "@/db/schema";
 import { overlaySeed, seedCatalog } from "./content";
 import { deleteContent, loadCatalog, seedContent } from "./contentStore";
-import { createConcept, createDraft, listConcepts, getStudioPost, listStudioPosts, publishPost, saveDraft, setPostStatus } from "./studioStore";
+import { createConcept, createDraft, listConcepts, publishMany, getStudioPost, listStudioPosts, publishPost, saveDraft, setPostStatus } from "./studioStore";
 
 // Integration test: needs a migrated Postgres in DATABASE_URL (CI provides one). Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -169,6 +169,32 @@ run("Creator Studio storage", () => {
     if (!rejected.ok) throw new Error("not rejected");
     expect(await publishPost(getDb(), { ...ready, id: other }, rejected.value.updatedAt, adminId)).toMatchObject({ ok: false, error: "rejected" });
     await deleteContent(getDb(), { posts: [other] });
+  });
+
+  it("publishes several posts as saved, skipping ones that aren't ready or changed", async () => {
+    const [ok, unfinished, stale] = [`m1-${tag}`, `m2-${tag}`, `m3-${tag}`];
+    const bases: Record<string, string> = {};
+    for (const [id, d] of [[ok, ready], [unfinished, { ...ready, hook: "" }], [stale, ready]] as const) {
+      const r = await createDraft(getDb(), { ...d, id }, OFFICIAL_CREATOR_ID);
+      if (!r.ok) throw new Error(r.error);
+      bases[id] = r.value.updatedAt;
+    }
+    const results = await publishMany(getDb(), [
+      { id: ok, base: bases[ok] },
+      { id: unfinished, base: bases[unfinished] },
+      { id: stale, base: "2000-01-01T00:00:00.000Z" },
+      { id: `missing-${tag}`, base: bases[ok] },
+    ], adminId);
+    expect(results).toEqual([
+      { id: ok, ok: true, version: 1 },
+      { id: unfinished, ok: false, problems: expect.arrayContaining(["hook is empty"]) },
+      { id: stale, ok: false, problems: [expect.stringContaining("changed since you opened it")] },
+      { id: `missing-${tag}`, ok: false, problems: ["no post with this id"] },
+    ]);
+    expect((await loadCatalog(getDb())).posts.some((p) => p.id === ok)).toBe(true);
+    expect((await getStudioPost(getDb(), unfinished))?.post.status).toBe("draft");
+    expect(await publishMany(getDb(), [{ id: ok, base: bases[ok] }], adminId)).toEqual([{ id: ok, ok: false, problems: ["already published"] }]);
+    await deleteContent(getDb(), { posts: [ok, unfinished, stale] });
   });
 
   it("lists posts of every status with their recent mistake reports", async () => {

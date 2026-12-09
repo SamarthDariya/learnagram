@@ -279,3 +279,33 @@ export async function listTemplates(db: DB): Promise<PostTemplate[]> {
   const rows = await db.select().from(postTemplates).orderBy(postTemplates.name);
   return rows.map((r) => ({ id: r.id, name: r.name, plural: r.plural, emoji: r.emoji, coverHint: r.coverHint, slots: r.slots, requiresSource: r.requiresSource, builtIn: r.builtIn }));
 }
+
+/** Most posts one bulk publish takes. */
+export const MAX_BULK_PUBLISH = 100;
+
+export type BulkPublishResult = { id: string; ok: true; version: number } | { id: string; ok: false; problems: string[] };
+
+/**
+ * Publishes several posts as they are saved, each exactly as publishPost would (checks, next
+ * version, snapshot), one at a time: a post that isn't ready, or changed since the list was
+ * loaded (`base`), is skipped with its reasons and the others still go live.
+ */
+export async function publishMany(db: DB, items: { id: string; base: string }[], adminId: string): Promise<BulkPublishResult[]> {
+  const results: BulkPublishResult[] = [];
+  for (const { id, base } of items) {
+    const s = await getStudioPost(db, id);
+    if (!s) {
+      results.push({ id, ok: false, problems: ["no post with this id"] });
+      continue;
+    }
+    if (s.post.status === "published") {
+      results.push({ id, ok: false, problems: ["already published"] });
+      continue;
+    }
+    const p = s.post;
+    const draft: PostDraft = { id: p.id, conceptId: p.conceptId, templateId: p.templateId, difficulty: p.difficulty, hook: p.hook, summary: p.summary, takeaway: p.takeaway, question: p.question, deeper: p.deeper, source: p.source, blocks: p.blocks };
+    const r = await publishPost(db, draft, base, adminId);
+    results.push(r.ok ? { id, ok: true, version: r.value.version } : { id, ok: false, problems: r.problems?.length ? r.problems : [r.error] });
+  }
+  return results;
+}

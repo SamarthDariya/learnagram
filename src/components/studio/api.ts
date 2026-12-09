@@ -34,6 +34,8 @@ export interface ListItem {
   reports: number;
 }
 
+export type BulkPublishResult = { id: string; ok: true; version: number } | { id: string; ok: false; problems: string[] };
+
 export interface ImportReport {
   problems: string[];
   posts: { id: string; action: "create" | "update" | "skip"; reason?: string; notReady: string[] }[];
@@ -55,6 +57,7 @@ export const studio = {
   save: (post: PostDraft, base: string) => call<{ updatedAt: string }>(`/api/studio/posts/${encodeURIComponent(post.id)}`, "PUT", { post, base }),
   publish: (post: PostDraft, base: string) => call<{ updatedAt: string; version: number }>(`/api/studio/posts/${encodeURIComponent(post.id)}/publish`, "POST", { post, base }),
   setStatus: (id: string, status: PostStatus, base: string) => call<{ updatedAt: string }>(`/api/studio/posts/${encodeURIComponent(id)}/status`, "POST", { status, base }),
+  publishMany: (posts: { id: string; base: string }[]) => call<{ results: BulkPublishResult[] }>("/api/studio/publish", "POST", { posts }),
   importBatch: (batch: unknown, write: boolean) => call<{ report: ImportReport; written: boolean }>("/api/studio/import", "POST", { batch, write }),
   createConcept: (c: Concept) => call<{ concept: Concept }>("/api/studio/concepts", "POST", c),
 };

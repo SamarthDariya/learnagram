@@ -174,7 +174,7 @@ describe("format mixing with reviews", () => {
 describe("content files over the database (PR previews, before the seed runs)", () => {
   const files = seedCatalog();
   const [a, b, c] = files.posts;
-  const stored = (posts: typeof files.posts, versions: [string, number][]) => ({ ...files, posts, versions: new Map(versions) });
+  const stored = (posts: typeof files.posts, versions: [string, number][], studioEdited: string[] = []) => ({ ...files, posts, versions: new Map(versions), studioEdited: new Set(studioEdited) });
   const ids = (cat: ReturnType<typeof overlaySeed>) => new Set(cat.posts.map((p) => p.id));
 
   it("shows every file post on an empty database", () => {
@@ -193,6 +193,13 @@ describe("content files over the database (PR previews, before the seed runs)", 
     const out = new Map(overlaySeed(db, fixed).posts.map((p) => [p.id, p]));
     expect(out.get(a.id)?.hook).toBe("file fix");
     expect(out.get(b.id)?.hook).toBe("studio edit");
+  });
+
+  it("never applies the files to a post edited in the Studio, whatever the file's version", () => {
+    const fixed = { ...files, posts: files.posts.map((p) => (p.id === a.id ? { ...p, hook: "file fix", version: p.version + 5 } : p)) };
+    const edited = { ...a, hook: "studio edit", version: a.version + 1 };
+    const out = overlaySeed(stored([edited, b, c], [[a.id, edited.version], [b.id, b.version], [c.id, c.version]], [a.id]), fixed);
+    expect(out.posts.find((p) => p.id === a.id)?.hook).toBe("studio edit");
   });
 
   it("doesn't bring back a post unpublished in the database, and retires one whose file says so", () => {

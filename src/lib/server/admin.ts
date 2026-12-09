@@ -38,11 +38,20 @@ export async function requireAdmin(req: Request): Promise<{ admin: Admin } | { e
     const type = req.headers.get("content-type") ?? "";
     const origin = req.headers.get("origin");
     if (!type.startsWith("application/json")) return { error: NextResponse.json({ error: "json_only" }, { status: 415 }) };
-    if (origin && new URL(origin).host !== new URL(req.url).host) return { error: NextResponse.json({ error: "bad_origin" }, { status: 403 }) };
+    if (origin && !sameHost(origin, req.url)) return { error: NextResponse.json({ error: "bad_origin" }, { status: 403 }) };
   }
   const access = await studioAccess();
   if (access.kind === "admin") return { admin: access.admin };
   return { error: NextResponse.json({ error: access.kind }, { status: access.kind === "signed-out" ? 401 : access.kind === "unavailable" ? 503 : 403 }) };
+}
+
+/** "null" (sent by sandboxed pages and some privacy settings) and other unparsable origins are not ours. */
+function sameHost(origin: string, url: string): boolean {
+  try {
+    return new URL(origin).host === new URL(url).host;
+  } catch {
+    return false;
+  }
 }
 
 export const NO_STORE = { "Cache-Control": "no-store" };

@@ -25,6 +25,10 @@ async function main() {
   try {
     const r = await seedContent(drizzle(pool, { schema }), seed);
     console.log(`Content seeded: ${r.templates} built-in templates synced; new creators: ${r.creators}; concepts added or changed: ${r.concepts}; posts added or fixed: ${r.posts}.`);
+    if (r.studioKept.length)
+      console.warn(
+        `::warning::These posts are edited in the Studio, so their content files were ignored (make the change in the Studio): ${r.studioKept.join(", ")}`,
+      );
   } finally {
     await pool.end();
   }

@@ -100,6 +100,14 @@ run("Creator Studio storage", () => {
     expect(overlaySeed(stored, files).posts.some((p) => p.id === id)).toBe(false);
   });
 
+  it("is never changed by the content files once edited in the Studio, and says so", async () => {
+    const file = { ...ready, hook: "From the files", creatorId: OFFICIAL_CREATOR_ID, status: "published" as const, version: 9 };
+    const r = await seedContent(getDb(), { ...seedCatalog(), concepts: [concept], posts: [file] });
+    expect(r.studioKept).toEqual([id]);
+    expect(r.posts).toBe(0);
+    expect((await getStudioPost(getDb(), id))?.post).toMatchObject({ status: "draft", version: 2, hook: "A better hook?" });
+  });
+
   it("lists posts of every status with their recent mistake reports", async () => {
     await getDb().insert(events).values([
       { eventId: `e1-${tag}`, anonId: `t-${tag}`, sessionId: "s", type: "report", conceptId: concept.id, props: { post: id, v: 1, reason: "typo", slide: "summary" }, clientTs: new Date() },

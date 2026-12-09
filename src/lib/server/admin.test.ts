@@ -50,5 +50,7 @@ describe("requireAdmin", () => {
     expect(await status(post({ "content-type": "text/plain" }))).toBe(415);
     expect(await status(post({ "content-type": "application/x-www-form-urlencoded", origin: "https://evil.test" }))).toBe(415);
     expect(await status(post({ "content-type": "application/json", origin: "https://evil.test" }))).toBe(403);
+    // sandboxed pages and some privacy settings send "null": refused, not a server error
+    expect(await status(post({ "content-type": "application/json", origin: "null" }))).toBe(403);
   });
 });

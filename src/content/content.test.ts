@@ -63,6 +63,16 @@ describe("concepts and posts", () => {
     for (const p of POSTS) expect(postProblems(p, templates.get(p.templateId)), p.id).toEqual([]);
   });
 
+  it("only accepts https media or files served by the app itself", () => {
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === base.templateId);
+    const withImage = (src: string) => postProblems({ ...base, blocks: [...base.blocks, { type: "image", src, alt: "a picture" }] }, template);
+    const mediaProblems = (src: string) => withImage(src).filter((e) => e.includes("source must be"));
+    expect(mediaProblems("https://cdn.example.com/a.png")).toEqual([]);
+    expect(mediaProblems("/media/a.png")).toEqual([]);
+    for (const bad of ["//evil.example/a.png", "/\\evil.example/a.png", "http://example.com/a.png", "javascript:alert(1)"]) expect(mediaProblems(bad), bad).not.toEqual([]);
+  });
+
   it("only seeds real-world stories that link their https source", () => {
     for (const p of POSTS) {
       if (p.templateId === "incident" || p.templateId === "case-study") expect(p.source?.url, p.id).toMatch(/^https:\/\//);

@@ -25,7 +25,7 @@ Read this file before changing architecture, adding dependencies or adding infra
     (`src/lib/server/contentStore.ts`). The database is the source of truth; only published posts are served.
   - The content files (`src/content/*.ts`) are the **seed**, written as LearnAgram entries (concept + official post, same id);
     `catalog.ts` splits them and turns them into blocks. `npm run content:seed` (run by CI after `db:migrate`) inserts missing posts
-    and updates a post only when its file `version` is higher, so it never overwrites edits made in the Studio (#25).
+    and updates a post only when its file `version` is higher and it was never edited in the Studio (#25).
     Concepts follow the files (they're only edited there until the Studio can edit them; then gate them like posts).
     Creators are only inserted when missing.
   - The server lays the content files over the database by the same rules (`overlaySeed`), so a PR preview (which shares the
@@ -45,8 +45,11 @@ Read this file before changing architecture, adding dependencies or adding infra
     with a snapshot in `post_versions`. Posts are never deleted; unpublish or reject instead.
   - Writes carry the `updatedAt` the editor loaded and are refused if the post changed since (no silent overwrites).
   - The preview draws slides with the feed's own `src/components/Slides.tsx`, so a preview is exactly what readers see.
-  - **Once a post has been edited in the Studio, edit it there, not in the content files** (a later file version bump would
-    replace the Studio edit).
+  - **Once a post has been edited in the Studio, edit it there, not in the content files.** Every Studio write sets
+    `posts.studio_edited_at`; from then on the seed and `overlaySeed` ignore that post's file, and the seed prints a CI
+    warning listing posts whose file copy differs.
+  - Set `ADMIN_EMAILS` for Vercel **Production only**: previews share the production database, so a preview's Studio
+    would edit live content.
   - Previews share the production database (#7), so the Studio on a preview deployment edits production content.
 - **Blocks and formats (#11):** a post is cover (hook) → ordered `blocks` (one slide each) → quick check. A format is a
   **template** (`PostTemplate`): which block types a post needs, in what order (`slots`). The built-in ones are `concept`,

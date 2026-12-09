@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { DB } from "@/db";
 import {
   concepts,
@@ -27,6 +27,8 @@ export interface Catalog {
 /** What the database holds: published posts, plus the version of every post whatever its status. */
 export interface StoredCatalog extends Catalog {
   versions: Map<string, number>;
+  /** posts edited in the Studio: the content files no longer change them */
+  studioEdited: Set<string>;
 }
 
 const opt = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
@@ -38,10 +40,11 @@ export async function loadCatalog(db: DB): Promise<StoredCatalog> {
     db.select().from(postTemplates),
     db.select().from(concepts),
     db.select().from(posts).where(eq(posts.status, "published")),
-    db.select({ id: posts.id, version: posts.version }).from(posts),
+    db.select({ id: posts.id, version: posts.version, studioEditedAt: posts.studioEditedAt }).from(posts),
   ]);
   return {
     versions: new Map(v.map((r) => [r.id, r.version])),
+    studioEdited: new Set(v.filter((r) => r.studioEditedAt).map((r) => r.id)),
     creators: c.map((r) => ({
       id: r.id,
       handle: r.handle,
@@ -92,7 +95,31 @@ export interface SeedResult {
   creators: number;
   concepts: number;
   posts: number;
+  /** posts edited in the Studio whose file copy differs: the file was ignored */
+  studioKept: string[];
 }
+
+/** JSON with object keys sorted, so a file post and a database row compare by content. */
+function canon(v: unknown): string {
+  return JSON.stringify(v, (_k, x) =>
+    x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
+  );
+}
+
+const postContent = (p: Omit<Post, "id" | "creatorId" | "version">) =>
+  canon({
+    conceptId: p.conceptId,
+    templateId: p.templateId,
+    status: p.status,
+    difficulty: p.difficulty,
+    hook: p.hook,
+    summary: p.summary,
+    takeaway: p.takeaway,
+    question: p.question ?? null,
+    deeper: p.deeper ?? null,
+    blocks: p.blocks,
+    source: p.source ?? null,
+  });
 
 /**
  * Copies the seed catalog into the database. Safe to run on every deploy.
@@ -100,7 +127,9 @@ export interface SeedResult {
  *   once the Studio edits concepts, gate this like posts).
  * - Creators are inserted when missing.
  * - A post is inserted when missing, and updated only when the file's version is higher than the
- *   database's (a fix made in the files), so edits made in the Studio are never overwritten.
+ *   database's (a fix made in the files).
+ * - A post edited in the Studio (studio_edited_at) is never changed by the files; when its file
+ *   copy differs, it's listed in `studioKept` so the person who changed the file finds out.
  * The same rules decide what the server shows before the seed has run (see overlaySeed).
  */
 export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
@@ -165,6 +194,17 @@ export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
             setWhere: sql`(${concepts.title}, ${concepts.topic}, ${concepts.prerequisites}, ${concepts.related}) is distinct from (excluded.title, excluded.topic, excluded.prerequisites, excluded.related)`,
           })
           .returning({ id: concepts.id });
+    const ids = seed.posts.map((x) => x.id);
+    const owned = !ids.length
+      ? []
+      : await tx
+          .select()
+          .from(posts)
+          .where(and(inArray(posts.id, ids), isNotNull(posts.studioEditedAt)));
+    const fileById = new Map(seed.posts.map((x) => [x.id, x]));
+    const studioKept = owned
+      .filter((r) => postContent(fileById.get(r.id)!) !== postContent({ ...r, question: r.question ?? undefined, deeper: r.deeper ?? undefined, source: r.source ?? undefined, difficulty: r.difficulty as Post["difficulty"] }))
+      .map((r) => r.id);
     const p = !seed.posts.length
       ? []
       : await tx
@@ -207,7 +247,7 @@ export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
               source: sql`excluded.source`,
               updatedAt: now,
             },
-            setWhere: sql`excluded.version > ${posts.version}`,
+            setWhere: sql`excluded.version > ${posts.version} and ${posts.studioEditedAt} is null`,
           })
           .returning({ id: posts.id });
     // a version snapshot for each published post inserted or updated
@@ -232,6 +272,7 @@ export async function seedContent(db: DB, seed: Catalog): Promise<SeedResult> {
       creators: c.length,
       concepts: k.length,
       posts: p.length,
+      studioKept,
     };
   });
 }

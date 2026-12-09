@@ -151,7 +151,7 @@ export async function createDraft(db: DB, d: PostDraft, creatorId: string): Prom
   const now = new Date();
   const rows = await db
     .insert(posts)
-    .values({ id: d.id, creatorId, status: "draft", version: 1, ...draftColumns(d), updatedAt: now })
+    .values({ id: d.id, creatorId, status: "draft", version: 1, ...draftColumns(d), updatedAt: now, studioEditedAt: now })
     .onConflictDoNothing()
     .returning({ id: posts.id });
   if (!rows.length) return fail(409, "id_taken", [`a post with id "${d.id}" already exists`]);
@@ -177,7 +177,7 @@ export async function saveDraft(db: DB, d: PostDraft, base: string): Promise<Stu
     const refs = await refsProblems(tx, d);
     if (refs.length) return fail(400, "bad_refs", refs);
     const now = new Date();
-    await tx.update(posts).set({ ...draftColumns(d), updatedAt: now }).where(eq(posts.id, d.id));
+    await tx.update(posts).set({ ...draftColumns(d), updatedAt: now, studioEditedAt: now }).where(eq(posts.id, d.id));
     return { ok: true, value: { updatedAt: now.toISOString() } };
   });
 }
@@ -195,14 +195,15 @@ export async function publishPost(db: DB, d: PostDraft, base: string, adminId: s
       .select({ last: sql<number | null>`max(${postVersions.version})` })
       .from(postVersions)
       .where(eq(postVersions.postId, d.id));
-    const version = last ? Math.max(last, cur.value.version) + 1 : 1;
+    // never published: keep its version (1 for a new draft); otherwise one past the highest seen
+    const version = last === null ? cur.value.version : Math.max(last, cur.value.version) + 1;
     const post: Post = { ...d, creatorId: cur.value.creatorId, status: "published", version };
     const problems = [...(await refsProblems(tx, d)), ...postProblems(post, template)];
     if (problems.length) return fail(400, "not_ready", problems);
     const now = new Date();
     await tx
       .update(posts)
-      .set({ ...draftColumns(d), status: "published", version, updatedAt: now, publishedAt: cur.value.publishedAt ?? now })
+      .set({ ...draftColumns(d), status: "published", version, updatedAt: now, studioEditedAt: now, publishedAt: cur.value.publishedAt ?? now })
       .where(eq(posts.id, d.id));
     await tx.insert(postVersions).values({ postId: d.id, version, snapshot: post, publishedBy: adminId });
     return { ok: true, value: { updatedAt: now.toISOString(), version } };
@@ -223,7 +224,7 @@ export async function setPostStatus(db: DB, id: string, to: PostStatus, base: st
     if (!cur.ok) return cur;
     if (!MOVES[cur.value.status].includes(to)) return fail(400, "bad_move", [`can't go from ${cur.value.status} to ${to}`]);
     const now = new Date();
-    await tx.update(posts).set({ status: to, updatedAt: now }).where(eq(posts.id, id));
+    await tx.update(posts).set({ status: to, updatedAt: now, studioEditedAt: now }).where(eq(posts.id, id));
     return { ok: true, value: { updatedAt: now.toISOString() } };
   });
 }

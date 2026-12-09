@@ -1,0 +1,1 @@
+ALTER TABLE "posts" ADD COLUMN "studio_edited_at" timestamp with time zone;

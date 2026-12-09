@@ -11,6 +11,8 @@ const LIMITS = { hook: 160, summary: 1200, takeaway: 240, deeper: 3000, label: 6
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const isHttps = (url: string) => /^https:\/\/[^\s]+$/.test(url);
+/** a file served by the app itself: "/x.png", but not "//host/x.png" (another site) or "/\\host" */
+const isLocalPath = (url: string) => /^\/(?![/\\])[^\s]*$/.test(url);
 
 function text(errors: string[], where: string, value: unknown, max: number) {
   if (typeof value !== "string" || !value.trim()) errors.push(`${where} is empty`);
@@ -84,7 +86,8 @@ export function blockProblems(b: Block, where: string, slot?: TemplateSlot): str
     }
     case "image":
     case "video":
-      if (!isHttps(b.src) && !b.src.startsWith("/")) e.push(`${where} source must be an https URL`);
+      if (!isHttps(b.src) && !isLocalPath(b.src)) e.push(`${where} source must be an https URL`);
+      if (b.type === "video" && b.poster !== undefined && !isHttps(b.poster) && !isLocalPath(b.poster)) e.push(`${where} poster must be an https URL`);
       text(e, `${where} alt text`, b.alt, 300);
       break;
     default:

@@ -101,19 +101,24 @@ export function ExploreView({
             <h2 className="mt-6 mb-3 text-lg font-bold">Learning paths</h2>
             <div className="grid gap-3">
               {PATHS.filter((p) => trackOfTopic(p.topic) === state.track).map((p) => {
-                // counts come from the server (posts → concepts); the bar stays empty until they arrive
-                const { done, total } = summary?.paths[p.id] ?? { done: 0, total: p.postIds.length };
+                // Counts come from the server: it maps the path's published posts to their concepts, which the
+                // phone can't do on its own (a post id isn't a concept id, and unpublished posts don't count).
+                // Until they arrive, show a neutral placeholder rather than an empty bar that reads as 0.
+                const counts = summary?.paths[p.id];
                 return (
                   <button key={p.id} onClick={() => onPath(p.id)} className="rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent">
                     <div className="flex items-baseline justify-between gap-2">
                       <p className="font-semibold">{p.name}</p>
-                      <span className="text-xs text-muted tabular-nums">
-                        {done}/{total}
-                      </span>
+                      <span className="text-xs text-muted tabular-nums">{counts ? `${counts.done}/${counts.total}` : "\u00a0"}</span>
                     </div>
                     <p className="mt-0.5 text-sm text-muted">{p.description}</p>
-                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                      <div className="h-full rounded-full" style={{ width: `${total ? (done / total) * 100 : 0}%`, background: TOPIC_COLOR[p.topic] }} />
+                    <div className={`mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2${counts ? "" : " animate-pulse"}`}>
+                      {counts && (
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${counts.total ? (counts.done / counts.total) * 100 : 0}%`, background: TOPIC_COLOR[p.topic] }}
+                        />
+                      )}
                     </div>
                   </button>
                 );

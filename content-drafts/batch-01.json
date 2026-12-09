@@ -1,0 +1,546 @@
+{
+  "concepts": [
+    {
+      "id": "feature-flags",
+      "title": "Feature flags",
+      "topic": "practices",
+      "related": [
+        "ci-cd",
+        "testing-pyramid",
+        "vs-blue-green-canary"
+      ]
+    },
+    {
+      "id": "code-review",
+      "title": "Code review",
+      "topic": "practices",
+      "related": [
+        "testing-pyramid",
+        "merge-vs-rebase",
+        "ci-cd"
+      ]
+    },
+    {
+      "id": "semantic-versioning",
+      "title": "Semantic versioning",
+      "topic": "practices",
+      "related": [
+        "ci-cd",
+        "merge-vs-rebase"
+      ]
+    },
+    {
+      "id": "technical-debt",
+      "title": "Technical debt",
+      "topic": "practices",
+      "related": [
+        "code-review",
+        "testing-pyramid"
+      ]
+    },
+    {
+      "id": "dns",
+      "title": "DNS",
+      "topic": "infrastructure",
+      "related": [
+        "http-basics",
+        "load-balancing",
+        "caching"
+      ]
+    },
+    {
+      "id": "vs-blue-green-canary",
+      "title": "Blue-green vs canary deploys",
+      "topic": "infrastructure",
+      "related": [
+        "ci-cd",
+        "load-balancing",
+        "observability",
+        "feature-flags"
+      ]
+    },
+    {
+      "id": "cors",
+      "title": "CORS",
+      "topic": "backend",
+      "related": [
+        "http-basics",
+        "authn-vs-authz",
+        "rest"
+      ]
+    },
+    {
+      "id": "vs-sessions-jwt",
+      "title": "Sessions vs JWTs",
+      "topic": "backend",
+      "related": [
+        "authn-vs-authz",
+        "http-basics"
+      ]
+    },
+    {
+      "id": "bug-float-money",
+      "title": "Money in floating point",
+      "topic": "fundamentals",
+      "related": [
+        "bug-mutable-default-arg",
+        "bug-async-foreach"
+      ]
+    },
+    {
+      "id": "bug-pagination-off-by-one",
+      "title": "Off-by-one in pagination",
+      "topic": "fundamentals",
+      "related": [
+        "bug-float-money",
+        "big-o"
+      ]
+    }
+  ],
+  "posts": [
+    {
+      "id": "feature-flags",
+      "conceptId": "feature-flags",
+      "templateId": "concept",
+      "difficulty": 1,
+      "hook": "Ship code that's switched off. Turn it on for 1% of users. Undo it without a deploy.",
+      "summary": "A feature flag is an if-statement whose condition comes from configuration instead of code. New code ships to production switched off. You then turn it on for yourself, for a group, or for a percentage of users, and watch what happens. If something breaks, you switch the flag off in seconds instead of rolling back a deploy. Once a feature is fully on, delete its flag, or the code fills up with branches nobody uses.",
+      "takeaway": "Flags separate deploying code from releasing it. Turn features on gradually, and delete each flag when its rollout is done.",
+      "blocks": [
+        {
+          "type": "summary",
+          "label": "How it works"
+        },
+        {
+          "type": "code",
+          "label": "Example",
+          "language": "javascript",
+          "code": "if (flags.isOn(\"new-checkout\", user)) {\n  return newCheckout(cart);\n}\nreturn oldCheckout(cart);\n\n// config: new-checkout\n//   on for 5% of users"
+        },
+        {
+          "type": "takeaway"
+        }
+      ],
+      "question": {
+        "prompt": "A new feature behind a flag starts throwing errors for the 5% of users who have it. What's the fastest safe fix?",
+        "options": [
+          "Revert the commit and redeploy",
+          "Switch the flag off",
+          "Restart the servers",
+          "Ask users to refresh"
+        ],
+        "answer": 1,
+        "why": "Switching the flag off takes effect in seconds, with no deploy. The real fix can then ship calmly."
+      }
+    },
+    {
+      "id": "code-review",
+      "conceptId": "code-review",
+      "templateId": "concept",
+      "difficulty": 1,
+      "hook": "A code review isn't a spelling test. Here's what reviewers should actually look for.",
+      "summary": "Code review means a second person reads a change before it's merged. Its main job is catching what the author can't see: wrong behaviour, missing cases, security holes, and designs that will be hard to change later. Small changes get better reviews, because attention fades in a long diff. Leave formatting and style to automatic tools such as linters and formatters, so people spend their attention on logic.",
+      "takeaway": "Review behaviour, edge cases and risk, and let tools handle style. Keep changes small so reviews stay sharp.",
+      "blocks": [
+        {
+          "type": "summary",
+          "label": "How it works"
+        },
+        {
+          "type": "code",
+          "label": "Example",
+          "language": "text",
+          "code": "Most important first:\n1. Does it do what it claims?\n   Try the edge cases.\n2. Bad input, errors, timeouts?\n3. Anything sensitive exposed?\n   (keys, user data)\n4. Tests for the new behaviour?\n5. Will the next person get it?\n\nFormatting: the linter's job."
+        },
+        {
+          "type": "takeaway"
+        }
+      ],
+      "question": {
+        "prompt": "Which review comment is the most valuable?",
+        "options": [
+          "Use single quotes here",
+          "This crashes when the list is empty",
+          "Rename x to count",
+          "Add a blank line"
+        ],
+        "answer": 1,
+        "why": "A crash on an edge case is a real bug that would reach users. The others are style, which tools can fix."
+      }
+    },
+    {
+      "id": "semantic-versioning",
+      "conceptId": "semantic-versioning",
+      "templateId": "concept",
+      "difficulty": 1,
+      "hook": "Why does a library jump from 1.9.3 to 2.0.0? The numbers are a promise.",
+      "summary": "Semantic versioning writes a version as MAJOR.MINOR.PATCH. PATCH goes up for bug fixes that don't change how you use the library. MINOR goes up for new features that keep existing code working. MAJOR goes up when something breaks, such as a removed function or a changed argument. Package managers rely on this: in npm, \"^1.4.2\" accepts any version from 1.4.2 up to, but not including, 2.0.0.",
+      "takeaway": "MAJOR breaks, MINOR adds, PATCH fixes. Treat a new major version as \"read the changelog before upgrading\".",
+      "blocks": [
+        {
+          "type": "summary",
+          "label": "How it works"
+        },
+        {
+          "type": "code",
+          "label": "Example",
+          "language": "text",
+          "code": "1.4.2 → 1.4.3  bug fix\n1.4.3 → 1.5.0  new feature\n1.5.0 → 2.0.0  breaking change\n\n\"lib\": \"^1.4.2\" accepts\n  1.4.3, 1.5.0, 1.9.9\n  but not 2.0.0"
+        },
+        {
+          "type": "takeaway"
+        }
+      ],
+      "question": {
+        "prompt": "A library removes a function that people call. Which version change does semantic versioning require?",
+        "options": [
+          "2.3.1 → 2.3.2",
+          "2.3.1 → 2.4.0",
+          "2.3.1 → 3.0.0",
+          "No change needed"
+        ],
+        "answer": 2,
+        "why": "Removing something people use breaks their code, so the MAJOR number must go up."
+      }
+    },
+    {
+      "id": "technical-debt",
+      "conceptId": "technical-debt",
+      "templateId": "concept",
+      "difficulty": 2,
+      "hook": "That shortcut saved a day last month. It now costs an hour every week.",
+      "summary": "Technical debt is the future cost of a quick solution. Like money debt, it can be a good deal: shipping a rough version to learn sooner is often the right call. The cost is interest, paid every time someone works around the shortcut, as slower changes, more bugs and confusing code. Debt becomes a problem when nobody tracks it and the interest keeps growing. Pay it down where you pay the most interest: the code you change most often.",
+      "takeaway": "Take on debt on purpose, write it down, and repay it where the interest is highest: the code you change most.",
+      "blocks": [
+        {
+          "type": "summary",
+          "label": "How it works"
+        },
+        {
+          "type": "code",
+          "label": "Example",
+          "language": "text",
+          "code": "Shortcut: pricing logic copied\ninto 3 services\n  saved: 1 day\n  interest: every price change\n  = 3 edits, 3 deploys\n  bug: one copy missed,\n  wrong prices in one app\n\nRepay: one shared pricing module"
+        },
+        {
+          "type": "takeaway"
+        }
+      ],
+      "question": {
+        "prompt": "Which debt is most worth paying down first?",
+        "options": [
+          "Ugly code nobody has touched in two years",
+          "Messy code in a module changed every week",
+          "An old script that runs once a year",
+          "Inconsistent names in old tests"
+        ],
+        "answer": 1,
+        "why": "Interest is paid each time the code changes, so code changed every week costs the most."
+      }
+    },
+    {
+      "id": "dns",
+      "conceptId": "dns",
+      "templateId": "concept",
+      "difficulty": 1,
+      "hook": "You type a name. Your computer needs a number. Here's what happens in between.",
+      "summary": "DNS (the Domain Name System) turns names like example.com into IP addresses. Your computer asks a resolver, usually run by your internet provider or a service like 1.1.1.1. If the resolver hasn't cached the answer, it asks a root server who handles .com, asks those servers who handles example.com, then asks example.com's own servers for the address. Every answer has a TTL saying how long it may be cached, which is why DNS changes can take a while to reach everyone.",
+      "takeaway": "DNS turns names into addresses through a chain of servers, and answers are cached for their TTL. Lower the TTL before you move a site.",
+      "blocks": [
+        {
+          "type": "summary",
+          "label": "How it works"
+        },
+        {
+          "type": "code",
+          "label": "Example",
+          "language": "text",
+          "code": "you → resolver: example.com?\nresolver → root:\n  who handles .com?\nresolver → .com servers:\n  who handles example.com?\nresolver → example.com's servers\n  ← 203.0.113.10, TTL 300s\n\ncached for 300 seconds"
+        },
+        {
+          "type": "takeaway"
+        }
+      ],
+      "question": {
+        "prompt": "You changed your site's DNS record, but some users still reach the old server an hour later. What's the most likely reason?",
+        "options": [
+          "DNS is down",
+          "Their resolver cached the old answer and its TTL hasn't run out",
+          "The new server is down",
+          "HTTPS certificates take an hour"
+        ],
+        "answer": 1,
+        "why": "Resolvers keep an answer until its TTL expires. With a long TTL, the old address lives on for a while."
+      }
+    },
+    {
+      "id": "vs-blue-green-canary",
+      "conceptId": "vs-blue-green-canary",
+      "templateId": "versus",
+      "difficulty": 2,
+      "hook": "Two safe ways to ship a release. One moves everyone at once, the other doesn't.",
+      "summary": "Both avoid updating live servers in place. Blue-green runs the new version next to the old one and moves all traffic across at once, so rolling back is just moving it back. Canary sends a small share of real traffic to the new version first, watches error rates, then widens the share step by step.",
+      "takeaway": "Blue-green moves everyone and moves back fast; canary tries the release on a few users first. Either way, keep database changes compatible with both versions.",
+      "blocks": [
+        {
+          "type": "compare",
+          "label": "Side by side",
+          "sides": [
+            {
+              "name": "Blue-green",
+              "points": [
+                "Two full environments, old and new",
+                "All traffic moves at once",
+                "Rollback: move traffic back",
+                "Double capacity during the switch"
+              ]
+            },
+            {
+              "name": "Canary",
+              "points": [
+                "New version on a few servers",
+                "1% → 10% → 100% of traffic",
+                "Problems reach only a few users",
+                "Needs good metrics for each step"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "choice",
+          "label": "When to pick which",
+          "options": [
+            {
+              "name": "Blue-green",
+              "text": "Pick it when you want a simple, instant switch and rollback, and can run two environments."
+            },
+            {
+              "name": "Canary",
+              "text": "Pick it when you have plenty of traffic and good monitoring, and want real users to test the release gradually."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "label": "The trap",
+          "body": "Database changes. In both, old and new code run against the same database at the same time, so a schema change must work for both versions. Add new columns first, and remove old ones in a later release."
+        },
+        {
+          "type": "takeaway"
+        }
+      ],
+      "question": {
+        "prompt": "You want only 2% of users on a new release while you watch error rates. Which approach is this?",
+        "options": [
+          "Blue-green",
+          "Canary",
+          "Restarting servers one by one",
+          "A hotfix"
+        ],
+        "answer": 1,
+        "why": "Sending a small share of traffic to the new version first is a canary release."
+      }
+    },
+    {
+      "id": "cors",
+      "conceptId": "cors",
+      "templateId": "concept",
+      "difficulty": 2,
+      "hook": "Your API works in curl, but the browser says \"blocked by CORS policy\". The server isn't broken.",
+      "summary": "Browsers don't let a page read responses from a different origin (a different scheme, host or port) unless that server allows it. CORS is how the server allows it: it answers with an Access-Control-Allow-Origin header naming the origins it trusts. For requests beyond the simple kinds, such as a POST with a JSON body or custom headers, the browser first sends an OPTIONS \"preflight\" request to ask permission. curl isn't a browser, so it never checks.",
+      "takeaway": "CORS errors are the browser protecting users. Fix them on the API by allowing your site's origin, not by turning the checks off.",
+      "blocks": [
+        {
+          "type": "summary",
+          "label": "How it works"
+        },
+        {
+          "type": "code",
+          "label": "Example",
+          "language": "javascript",
+          "code": "// page on https://app.example.com\nfetch(\"https://api.example.com/me\")\n\n// the API must answer with:\n// Access-Control-Allow-Origin:\n//   https://app.example.com\n// or the browser hides the response"
+        },
+        {
+          "type": "takeaway"
+        }
+      ],
+      "question": {
+        "prompt": "Which address is a different origin for a page on https://app.example.com?",
+        "options": [
+          "https://app.example.com/api",
+          "https://api.example.com/api",
+          "https://app.example.com/login",
+          "/api (a relative address)"
+        ],
+        "answer": 1,
+        "why": "A different host (api. instead of app.) is a different origin, even on the same domain."
+      },
+      "deeper": "Allowing every origin with \"*\" lets any website read the response. Browsers also refuse \"*\" when the request sends cookies or other credentials, so an API that uses cookies must name each allowed origin."
+    },
+    {
+      "id": "vs-sessions-jwt",
+      "conceptId": "vs-sessions-jwt",
+      "templateId": "versus",
+      "difficulty": 2,
+      "hook": "Server sessions or JWTs for login? The hard part is logging people out.",
+      "summary": "Both keep a user signed in between requests. A session keeps the login on the server and gives the browser a random id in a cookie, which each request looks up. A JWT is a signed token that carries the user's details itself, so any server can check it without a lookup.",
+      "takeaway": "Sessions make logout easy; JWTs avoid lookups. If you use JWTs, keep them short-lived and renew them with refresh tokens you can cancel.",
+      "blocks": [
+        {
+          "type": "compare",
+          "label": "Side by side",
+          "sides": [
+            {
+              "name": "Sessions",
+              "points": [
+                "A random id in a cookie",
+                "Login data lives on the server",
+                "Logout: delete the session",
+                "Each request needs a lookup"
+              ]
+            },
+            {
+              "name": "JWTs",
+              "points": [
+                "A signed token holding the user's details",
+                "Servers check the signature, no lookup",
+                "Hard to cancel before it expires",
+                "Grows with what you put in it"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "choice",
+          "label": "When to pick which",
+          "options": [
+            {
+              "name": "Sessions",
+              "text": "Pick it when you run one app and want instant logout and simple control."
+            },
+            {
+              "name": "JWTs",
+              "text": "Pick it when many services must check who the user is without sharing a session store."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "label": "The trap",
+          "body": "Long-lived JWTs with no way to cancel them. If one leaks, it works until it expires. Keep access tokens short (minutes), and renew them with a refresh token you can cancel."
+        },
+        {
+          "type": "takeaway"
+        }
+      ],
+      "question": {
+        "prompt": "A user's laptop is stolen. The app uses 30-day JWTs and can't cancel them. What happens to the token on that laptop?",
+        "options": [
+          "It stops working immediately",
+          "It keeps working until it expires",
+          "The server deletes it",
+          "It asks for the password again"
+        ],
+        "answer": 1,
+        "why": "A JWT is checked by its signature alone, so without a way to cancel it, it stays valid until it expires."
+      }
+    },
+    {
+      "id": "bug-float-money",
+      "conceptId": "bug-float-money",
+      "templateId": "spot-the-bug",
+      "difficulty": 1,
+      "hook": "A cart adds 0.1 and 0.2. The check for 0.3 fails. Why?",
+      "summary": "Most languages store decimals as binary floating point, which can't hold 0.1 or 0.2 exactly. Each value is a tiny bit off, and the error shows up when you add, compare or round. For money, store whole cents as integers (or use a decimal type) and format only when you display it.",
+      "takeaway": "Never keep money in floats. Use whole cents (or a decimal type) and format only for display.",
+      "blocks": [
+        {
+          "type": "code",
+          "label": "Find the bug",
+          "language": "javascript",
+          "code": "const prices = [0.1, 0.2];\nlet total = 0;\nfor (const p of prices) total += p;\n\nif (total === 0.3) {\n  console.log(\"Total: $0.30\");\n}",
+          "note": "Think first, then swipe →"
+        },
+        {
+          "type": "code",
+          "label": "The bug",
+          "language": "javascript",
+          "code": "const prices = [0.1, 0.2];\nlet total = 0;\nfor (const p of prices) total += p;\n\nif (total === 0.3) {\n  console.log(\"Total: $0.30\");\n}",
+          "highlight": [
+            3,
+            5
+          ],
+          "note": "0.1 and 0.2 can't be stored exactly in binary, so total is 0.30000000000000004. The comparison is false and nothing is printed."
+        },
+        {
+          "type": "code",
+          "label": "The fix",
+          "language": "javascript",
+          "code": "const cents = [10, 20];\nlet total = 0;\nfor (const c of cents) total += c;\n\nif (total === 30) {\n  const usd = (total / 100).toFixed(2);\n  console.log(`Total: $${usd}`);\n}"
+        },
+        {
+          "type": "takeaway"
+        }
+      ],
+      "question": {
+        "prompt": "What does 0.1 + 0.2 === 0.3 give in JavaScript?",
+        "options": [
+          "true",
+          "false",
+          "undefined",
+          "An error"
+        ],
+        "answer": 1,
+        "why": "The sum is 0.30000000000000004, so the strict comparison is false."
+      }
+    },
+    {
+      "id": "bug-pagination-off-by-one",
+      "conceptId": "bug-pagination-off-by-one",
+      "templateId": "spot-the-bug",
+      "difficulty": 1,
+      "hook": "Page 1 never shows the first ten posts. Find the bug.",
+      "summary": "Page numbers count from 1, but array positions count from 0. Multiplying the page number by the page size skips a whole page, so the first ten items are never shown. Off-by-one bugs hide at the edges: the first page, the last page, and empty lists.",
+      "takeaway": "When counting starts at 1 but positions start at 0, subtract one. Always test the first and last page.",
+      "blocks": [
+        {
+          "type": "code",
+          "label": "Find the bug",
+          "language": "javascript",
+          "code": "// ?page=1 is the first page\nfunction getPage(list, page, n) {\n  const start = page * n;\n  return list.slice(start, start + n);\n}",
+          "note": "Think first, then swipe →"
+        },
+        {
+          "type": "code",
+          "label": "The bug",
+          "language": "javascript",
+          "code": "// ?page=1 is the first page\nfunction getPage(list, page, n) {\n  const start = page * n;\n  return list.slice(start, start + n);\n}",
+          "highlight": [
+            3
+          ],
+          "note": "For page 1 and a page size of 10, start is 10, so the page shows items 10 to 19. Items 0 to 9 are never shown."
+        },
+        {
+          "type": "code",
+          "label": "The fix",
+          "language": "javascript",
+          "code": "// ?page=1 is the first page\nfunction getPage(list, page, n) {\n  const start = (page - 1) * n;\n  return list.slice(start, start + n);\n}"
+        },
+        {
+          "type": "takeaway"
+        }
+      ],
+      "question": {
+        "prompt": "With page = 1 and size = 10, which positions should the first page return?",
+        "options": [
+          "0 to 9",
+          "1 to 10",
+          "10 to 19",
+          "0 to 10"
+        ],
+        "answer": 0,
+        "why": "Positions start at 0, so the first ten items are positions 0 to 9."
+      }
+    }
+  ]
+}

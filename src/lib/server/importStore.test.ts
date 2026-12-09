@@ -1,0 +1,94 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { OFFICIAL_CREATOR_ID } from "@/content/catalog";
+import type { Batch } from "@/content/importBatch";
+import { getDb } from "@/db";
+import { posts, users } from "@/db/schema";
+import { seedCatalog } from "./content";
+import { deleteContent, loadCatalog, seedContent } from "./contentStore";
+import { importBatch } from "./importStore";
+import { getStudioPost, publishPost, saveDraft } from "./studioStore";
+
+// Integration test: needs a migrated Postgres in DATABASE_URL (CI provides one). Skipped otherwise.
+const run = process.env.DATABASE_URL ? describe : describe.skip;
+
+run("bulk import", () => {
+  const tag = randomUUID().slice(0, 8);
+  const adminId = `admin-${tag}`;
+  const concept = { id: `ic-${tag}`, title: "Imported concept", topic: "backend" as const };
+  const post = (id: string, hook = "Why does this happen?") => ({
+    id,
+    conceptId: concept.id,
+    templateId: "concept",
+    difficulty: 1 as const,
+    hook,
+    summary: "Because of a reason explained here.",
+    takeaway: "Remember the reason.",
+    blocks: [{ type: "summary" as const, label: "How it works" }, { type: "code" as const, label: "Example", language: "text", code: "1 + 1 = 2" }, { type: "takeaway" as const }],
+  });
+  const [a, b, c] = [`ia-${tag}`, `ib-${tag}`, `ic-${tag}`];
+  const batch = (hook?: string): Batch => ({ concepts: [concept], posts: [post(a, hook), post(b, hook), post(c, hook)] });
+  const go = (x: Batch, write = true) => importBatch(getDb(), x, { write, creatorId: OFFICIAL_CREATOR_ID });
+
+  beforeAll(async () => {
+    await seedContent(getDb(), { ...seedCatalog(), concepts: [], posts: [] });
+    await getDb().insert(users).values({ id: adminId, email: `${adminId}@test.local` });
+  });
+  afterAll(async () => {
+    await deleteContent(getDb(), { posts: [a, b, c], concepts: [concept.id] });
+    await getDb().delete(users).where(eq(users.id, adminId));
+  });
+
+  it("checks without writing", async () => {
+    const r = await go(batch(), false);
+    expect(r.problems).toEqual([]);
+    expect(r.posts.map((p) => p.action)).toEqual(["create", "create", "create"]);
+    expect(r.concepts).toEqual([{ id: concept.id, action: "create" }]);
+    expect(await getStudioPost(getDb(), a)).toBeFalsy();
+  });
+
+  it("imports drafts that nothing serves until they're published", async () => {
+    const r = await go(batch());
+    expect(r.posts.map((p) => p.action)).toEqual(["create", "create", "create"]);
+    expect((await getStudioPost(getDb(), a))?.post).toMatchObject({ status: "draft", version: 1, creatorId: OFFICIAL_CREATOR_ID });
+    expect((await loadCatalog(getDb())).posts.some((p) => p.id === a)).toBe(false);
+  });
+
+  it("re-imports into untouched drafts, never over a published or Studio-edited post", async () => {
+    const pa = await getStudioPost(getDb(), a);
+    const published = await publishPost(getDb(), post(a), pa!.updatedAt, adminId);
+    expect(published.ok).toBe(true);
+    const pb = await getStudioPost(getDb(), b);
+    expect((await saveDraft(getDb(), post(b, "Edited in the Studio?"), pb!.updatedAt)).ok).toBe(true);
+
+    const r = await go(batch("A fixed hook?"));
+    expect(r.concepts).toEqual([{ id: concept.id, action: "exists" }]);
+    expect(r.posts).toEqual([
+      expect.objectContaining({ id: a, action: "skip", reason: "already published: change it in the Studio" }),
+      expect.objectContaining({ id: b, action: "skip", reason: "edited in the Studio since it was imported" }),
+      expect.objectContaining({ id: c, action: "update" }),
+    ]);
+    expect((await getStudioPost(getDb(), a))?.post.hook).toBe("Why does this happen?");
+    expect((await getStudioPost(getDb(), b))?.post.hook).toBe("Edited in the Studio?");
+    expect((await getStudioPost(getDb(), c))?.post).toMatchObject({ hook: "A fixed hook?", status: "draft" });
+  });
+
+  it("never touches posts that weren't imported, or content-file ids", async () => {
+    const file = seedCatalog().posts[0];
+    await getDb().update(posts).set({ importedAt: null }).where(eq(posts.id, c));
+    const r = await go({ concepts: [], posts: [post(c)] });
+    expect(r.posts[0]).toMatchObject({ action: "skip", reason: "a post with this id already exists and wasn't imported" });
+    // a file id that isn't in this database yet (e.g. the seed hasn't run) is refused, not created
+    const free = await go({ concepts: [], posts: [{ ...post(file.id), conceptId: concept.id }] }, false);
+    const inDb = !!(await getStudioPost(getDb(), file.id));
+    if (!inDb) expect(free.problems).toEqual([`post ${file.id}: this id belongs to a content file`]);
+  });
+
+  it("imports nothing when anything is wrong", async () => {
+    const id = `iz-${tag}`;
+    const r = await go({ concepts: [], posts: [post(id), { ...post(`iy-${tag}`), conceptId: "no-such-concept" }] });
+    expect(r.problems).toEqual([`post iy-${tag}: unknown concept "no-such-concept" (add it to the batch's concepts)`]);
+    expect(await getStudioPost(getDb(), id)).toBeFalsy();
+  });
+});

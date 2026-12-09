@@ -1,0 +1,33 @@
+{
+  "concepts": [
+    {
+      "id": "bug-var-closure-loop",
+      "title": "Closures in a loop (var vs let)",
+      "topic": "fundamentals",
+      "related": ["bug-async-foreach", "race-condition"]
+    }
+  ],
+  "posts": [
+    {
+      "id": "bug-var-closure-loop",
+      "conceptId": "bug-var-closure-loop",
+      "templateId": "spot-the-bug",
+      "difficulty": 1,
+      "hook": "This loop should print 0, 1, 2. It prints something else. Why?",
+      "summary": "var is scoped to the whole function, not to each pass of the loop. All three callbacks share one i, and by the time they run, the loop has finished and i is 3. let gives every pass its own i.",
+      "takeaway": "Use let in loops. A callback that runs later sees the variable as it is then, not as it was when the callback was created.",
+      "blocks": [
+        { "type": "code", "label": "Find the bug", "language": "javascript", "code": "for (var i = 0; i < 3; i++) {\n  setTimeout(() => console.log(i), 100);\n}", "note": "Think first, then swipe →" },
+        { "type": "code", "label": "The bug", "language": "javascript", "code": "for (var i = 0; i < 3; i++) {\n  setTimeout(() => console.log(i), 100);\n}\n// prints: 3, 3, 3", "highlight": [1, 2], "note": "There is only one i, because var belongs to the whole function. The callbacks run after the loop ends, when i is already 3, so all three print 3." },
+        { "type": "code", "label": "The fix", "language": "javascript", "code": "for (let i = 0; i < 3; i++) {\n  setTimeout(() => console.log(i), 100);\n}\n// prints: 0, 1, 2", "note": "let creates a new i for every pass of the loop, so each callback keeps its own value." },
+        { "type": "takeaway" }
+      ],
+      "question": {
+        "prompt": "With var, what does the loop print?",
+        "options": ["0, 1, 2", "3, 3, 3", "undefined ×3", "An error"],
+        "answer": 1,
+        "why": "There's one shared i. The callbacks run after the loop, when i is 3."
+      }
+    }
+  ]
+}

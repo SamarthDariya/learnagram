@@ -47,6 +47,8 @@ jobs:
         run: npm run db:migrate
       - name: Seed content into the CI database twice (must be idempotent)
         run: npm run content:seed && npm run content:seed
+      - name: Check import batches in content-drafts
+        run: npm run content:check -- content-drafts/*.json
       - name: Check migrations match the schema
         run: |
           npx drizzle-kit generate --name ci-check

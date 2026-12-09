@@ -37,7 +37,10 @@ export function StudioList() {
     <main className="mx-auto max-w-4xl px-4 py-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-bold">Posts</h1>
-        <Link href="/studio/new" className="brand-gradient ml-auto rounded-full px-4 py-2 text-sm font-semibold text-white">
+        <Link href="/studio/import" className="ml-auto rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-surface-2">
+          Import
+        </Link>
+        <Link href="/studio/new" className="brand-gradient rounded-full px-4 py-2 text-sm font-semibold text-white">
           + New post
         </Link>
       </div>

@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import { OFFICIAL_CREATOR_ID } from "@/content/catalog";
+import { MAX_BATCH_BYTES, parseBatch } from "@/content/importBatch";
+import { TOPICS } from "@/content/topics";
+import { getDb } from "@/db";
+import { NO_STORE, requireAdmin } from "@/lib/server/admin";
+import { forgetContent } from "@/lib/server/content";
+import { importBatch } from "@/lib/server/importStore";
+import { readJson } from "@/lib/server/readJson";
+
+/**
+ * Bulk import (#26): { batch, write }. Without `write` it only reports what would happen.
+ * Posts land as drafts; nothing is published.
+ */
+export async function POST(req: Request) {
+  const a = await requireAdmin(req);
+  if ("error" in a) return a.error;
+  const body = await readJson(req, MAX_BATCH_BYTES);
+  if ("error" in body) return body.error;
+  const r = (body.value && typeof body.value === "object" ? body.value : {}) as { batch?: unknown; write?: unknown };
+  const batch = parseBatch(r.batch, TOPICS.map((t) => t.id));
+  if (!batch.ok) return NextResponse.json({ error: "invalid", problems: batch.problems }, { status: 400, headers: NO_STORE });
+  const write = r.write === true;
+  const report = await importBatch(getDb(), batch.value, { write, creatorId: OFFICIAL_CREATOR_ID });
+  if (report.problems.length) return NextResponse.json({ error: "invalid", problems: report.problems, report }, { status: 400, headers: NO_STORE });
+  if (write) forgetContent();
+  return NextResponse.json({ report, written: write }, { headers: NO_STORE });
+}

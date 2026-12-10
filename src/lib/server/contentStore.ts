@@ -4,6 +4,7 @@ import type { DB } from "@/db";
 import {
   concepts,
   creators,
+  paths,
   posts,
   postTemplates,
   postVersions,
@@ -11,6 +12,7 @@ import {
 import type {
   Concept,
   Creator,
+  LearningPath,
   Post,
   PostTemplate,
   TopicId,
@@ -22,6 +24,8 @@ export interface Catalog {
   templates: PostTemplate[];
   concepts: Concept[];
   posts: Post[];
+  /** learning paths: the code's (src/content/topics.ts) and, from the database, those made by import */
+  paths?: LearningPath[];
 }
 
 /** What the database holds: published posts, plus the version of every post whatever its status. */
@@ -37,12 +41,13 @@ const opt = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
 
 /** Reads published posts and what they refer to, and the version of every post. */
 export async function loadCatalog(db: DB): Promise<StoredCatalog> {
-  const [c, t, k, p, v] = await Promise.all([
+  const [c, t, k, p, v, l] = await Promise.all([
     db.select().from(creators),
     db.select().from(postTemplates),
     db.select().from(concepts),
     db.select().from(posts).where(eq(posts.status, "published")),
     db.select({ id: posts.id, version: posts.version, studioEditedAt: posts.studioEditedAt }).from(posts),
+    db.select().from(paths).orderBy(paths.createdAt, paths.id),
   ]);
   return {
     versions: new Map(v.map((r) => [r.id, r.version])),
@@ -90,6 +95,7 @@ export async function loadCatalog(db: DB): Promise<StoredCatalog> {
       blocks: r.blocks,
       source: opt(r.source),
     })),
+    paths: l.map((r) => ({ id: r.id, creatorId: r.creatorId, name: r.name, topic: r.topic as TopicId, description: r.description, postIds: r.postIds })),
   };
 }
 

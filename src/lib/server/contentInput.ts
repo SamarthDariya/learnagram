@@ -2,7 +2,6 @@ import "server-only";
 import { TOPICS, TRACKS } from "@/content/topics";
 import type { Difficulty, TopicId, TrackId } from "@/content/types";
 import type { FeedInput, FeedMode } from "@/lib/feed";
-import { isPath } from "./content";
 
 /** Checks what the phone sends to /api/content/*. Unknown values are rejected or dropped. */
 
@@ -31,7 +30,8 @@ export function parseMode(v: unknown): FeedMode | null {
       return topic ? { kind: "topic", topic } : null;
     }
     case "path":
-      return isId(v.pathId) && isPath(v.pathId) ? { kind: "path", pathId: v.pathId } : null;
+      // any well-formed path id (paths are also made by import); an unknown one gives an empty feed
+      return isId(v.pathId) ? { kind: "path", pathId: v.pathId } : null;
     case "single":
       return isId(v.postId) ? { kind: "single", postId: v.postId } : null;
     default:

@@ -278,3 +278,21 @@ export const postVersions = pgTable(
   },
   (t) => [primaryKey({ columns: [t.postId, t.version] })],
 );
+
+/**
+ * Learning paths made by bulk import (a batch's "paths"): an ordered list of post ids.
+ * The paths in src/content/topics.ts stay in the code; these are laid next to them.
+ * Only published posts in a path are served or counted; a path with none isn't shown.
+ */
+export const paths = pgTable("paths", {
+  id: text("id").primaryKey(),
+  creatorId: text("creator_id")
+    .notNull()
+    .references(() => creators.id),
+  name: text("name").notNull(),
+  topic: text("topic").notNull(),
+  description: text("description").notNull(),
+  postIds: text("post_ids").array().notNull().default([]),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+});

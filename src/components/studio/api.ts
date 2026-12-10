@@ -40,6 +40,8 @@ export interface ImportReport {
   problems: string[];
   posts: { id: string; action: "create" | "update" | "skip"; reason?: string; notReady: string[] }[];
   concepts: { id: string; action: "create" | "exists"; differs?: string[] }[];
+  /** `published`: how many of the path's posts are published now */
+  paths: { id: string; name: string; action: "create" | "update"; posts: number; published: number }[];
 }
 
 export interface Loaded {

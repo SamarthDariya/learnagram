@@ -2,9 +2,9 @@ import "server-only";
 import { eq, inArray, sql } from "drizzle-orm";
 import { checkBatch, type Batch } from "@/content/importBatch";
 import type { PostDraft } from "@/content/parsePost";
-import type { PostStatus } from "@/content/types";
+import type { PostStatus, TopicId } from "@/content/types";
 import type { DB } from "@/db";
-import { concepts, posts, postTemplates } from "@/db/schema";
+import { concepts, paths, posts, postTemplates } from "@/db/schema";
 import { seedCatalog } from "./content";
 import type { Catalog } from "./contentStore";
 
@@ -21,10 +21,13 @@ import type { Catalog } from "./contentStore";
 export type PostAction = { id: string; action: "create" | "update" | "skip"; reason?: string; notReady: string[] };
 /** `differs`: fields where the batch's concept isn't what's saved (left unchanged; edit it elsewhere) */
 export type ConceptAction = { id: string; action: "create" | "exists"; differs?: string[] };
+/** `published`: how many of its posts are published now (the rest show up once published) */
+export type PathAction = { id: string; name: string; action: "create" | "update"; posts: number; published: number };
 export interface ImportReport {
   problems: string[];
   posts: PostAction[];
   concepts: ConceptAction[];
+  paths: PathAction[];
 }
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -54,11 +57,14 @@ function decide(row: { status: PostStatus; importedAt: Date | null; studioEdited
 
 async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean): Promise<ImportReport> {
   const ids = batch.posts.map((p) => p.id);
-  const [conceptRows, templateRows, postRows] = await Promise.all([
+  const [conceptRows, templateRows, postRows, allPosts, pathRows] = await Promise.all([
     tx.select().from(concepts),
     tx.select().from(postTemplates),
     ids.length ? tx.select().from(posts).where(inArray(posts.id, ids)).for("update") : Promise.resolve([]),
+    tx.select({ id: posts.id, status: posts.status, conceptId: posts.conceptId }).from(posts),
+    tx.select({ id: paths.id }).from(paths),
   ]);
+  const publishedPosts = new Set([...allPosts.filter((r) => r.status === "published").map((r) => r.id), ...files.posts.filter((p) => p.status === "published").map((p) => p.id)]);
   const existingConcepts = new Set(conceptRows.map((r) => r.id));
   const savedConcept = new Map(conceptRows.map((r) => [r.id, r]));
   const fileIds = new Set(files.posts.map((p) => p.id));
@@ -68,7 +74,12 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
     templates: new Map(
       templateRows.map((t) => [t.id, { id: t.id, name: t.name, plural: t.plural, emoji: t.emoji, coverHint: t.coverHint, slots: t.slots, requiresSource: t.requiresSource, builtIn: t.builtIn }]),
     ),
+    posts: new Set([...allPosts.map((r) => r.id), ...fileIds]),
+    codePaths: new Set((files.paths ?? []).map((p) => p.id)),
+    conceptTopics: new Map([...files.concepts.map((c): [string, TopicId] => [c.id, c.topic]), ...conceptRows.map((r): [string, TopicId] => [r.id, r.topic as TopicId])]),
+    postConcepts: new Map([...files.posts.map((p): [string, string] => [p.id, p.conceptId]), ...allPosts.map((r): [string, string] => [r.id, r.conceptId])]),
   });
+  const savedPaths = new Set(pathRows.map((r) => r.id));
   const byId = new Map(postRows.map((r) => [r.id, r]));
   const problems = [...check.problems];
   const postActions: PostAction[] = batch.posts.map((p) => {
@@ -86,6 +97,13 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
   return {
     problems,
     posts: postActions,
+    paths: (batch.paths ?? []).map((p): PathAction => ({
+      id: p.id,
+      name: p.name,
+      action: savedPaths.has(p.id) ? "update" : "create",
+      posts: p.postIds.length,
+      published: p.postIds.filter((id) => publishedPosts.has(id)).length,
+    })),
     concepts: batch.concepts.map((c): ConceptAction => {
       const saved = savedConcept.get(c.id);
       if (!saved) return { id: c.id, action: "create" };
@@ -135,6 +153,13 @@ export async function importBatch(db: DB, batch: Batch, opts: { write: boolean; 
     for (const p of batch.posts.filter((x) => action.get(x.id) === "update"))
       // back to draft: a fixed batch re-enters review, even if the earlier import was rejected
       await tx.update(posts).set({ ...columns(p), status: "draft", updatedAt: now, studioEditedAt: now, importedAt: now }).where(eq(posts.id, p.id));
+    for (const p of batch.paths ?? []) {
+      const fields = { name: p.name, topic: p.topic, description: p.description, postIds: p.postIds, updatedAt: now };
+      await tx
+        .insert(paths)
+        .values({ id: p.id, creatorId: opts.creatorId, ...fields, createdAt: now })
+        .onConflictDoUpdate({ target: paths.id, set: fields });
+    }
     return report;
   });
 }

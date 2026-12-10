@@ -239,6 +239,9 @@ export interface LearningPath {
   postIds: string[];
 }
 
+/** What the phone gets about a path (summary): enough to list it in Explore and open it offline. */
+export type PathCard = Omit<LearningPath, "creatorId">;
+
 /* ───────────── Seed authoring (src/content/*.ts files) ─────────────
  * The content files written before the database use these per-format shapes;
  * src/content/catalog.ts converts them into blocks. New content is added in the Studio.

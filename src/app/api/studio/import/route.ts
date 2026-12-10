@@ -4,13 +4,14 @@ import { MAX_BATCH_BYTES, parseBatch } from "@/content/importBatch";
 import { TOPICS } from "@/content/topics";
 import { getDb } from "@/db";
 import { NO_STORE, requireAdmin } from "@/lib/server/admin";
+import { forgetContent } from "@/lib/server/content";
 import { importBatch, isIdClash } from "@/lib/server/importStore";
 import { readJson } from "@/lib/server/readJson";
 
 /**
  * Bulk import (#26): { batch, write, replaceEdited }. Without `write` it only reports what would happen.
  * `replaceEdited` also replaces drafts changed in the Studio since their import.
- * Posts land as drafts; nothing is published.
+ * Posts land as drafts; nothing is published. Paths are saved as given and list only their published posts.
  */
 export async function POST(req: Request) {
   const a = await requireAdmin(req);
@@ -30,6 +31,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "changed", problems }, { status: 409, headers: NO_STORE });
   }
   if (report.problems.length) return NextResponse.json({ error: "invalid", problems: report.problems, report }, { status: 400, headers: NO_STORE });
-  // drafts and new concepts aren't served, so the feed's cache has nothing to forget
+  // drafts and new concepts aren't served, but paths are: show them on this instance straight away
+  if (write && report.paths.length) forgetContent();
   return NextResponse.json({ report, written: write }, { headers: NO_STORE });
 }

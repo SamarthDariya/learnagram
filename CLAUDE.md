@@ -60,6 +60,9 @@ Read this file before changing architecture, adding dependencies or adding infra
   (`studio_edited_at`, `imported_at`); importing a fixed batch again updates drafts that nobody edited since, never a
   published post or one that wasn't imported. A box on the Import page also replaces drafts changed in the Studio since
   their import (publishing and unpublishing count as changes). Concepts are created when missing, never changed.
+  - A batch can also carry `paths` (id, name, topic, description, ordered `postIds`): saved in the `paths` table,
+    replaced whole on the next import, listed in Explore after the code's paths (`src/content/topics.ts`) with only their
+    published posts. An import can't take a code path's id. Paths are served at once (the import forgets the content cache).
   - AI-drafted batches go in `content-drafts/` (see `example-batch.json`); `npm run content:check -- <files or folder>` checks them
     without a database, and CI checks every file there. Real-world stories still need their source checked by a person.
 - **Blocks and formats (#11):** a post is cover (hook) → ordered `blocks` (one slide each) → quick check. A format is a

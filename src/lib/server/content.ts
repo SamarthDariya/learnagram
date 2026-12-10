@@ -1,7 +1,7 @@
 import "server-only";
 import * as seed from "@/content/catalog";
 import { PATHS, TOPICS, topicById, trackOfTopic } from "@/content/topics";
-import type { Concept, CreatorCard, FormatCard, Post, PostTemplate, PostView, TopicId, TrackId } from "@/content/types";
+import type { Concept, CreatorCard, FormatCard, LearningPath, PathCard, Post, PostTemplate, PostView, TopicId, TrackId } from "@/content/types";
 import { getDb, isDbConfigured } from "@/db";
 import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "@/lib/feed";
 import { loadCatalog, type Catalog, type StoredCatalog } from "./contentStore";
@@ -17,7 +17,7 @@ import { loadCatalog, type Catalog, type StoredCatalog } from "./contentStore";
 /** How long a loaded catalog is reused. A publish shows up within this (plus the CDN's cache). */
 const CACHE_MS = 30_000;
 
-export const seedCatalog = (): Catalog => ({ creators: seed.CREATORS, templates: seed.TEMPLATES, concepts: seed.CONCEPTS, posts: seed.POSTS });
+export const seedCatalog = (): Catalog => ({ creators: seed.CREATORS, templates: seed.TEMPLATES, concepts: seed.CONCEPTS, posts: seed.POSTS, paths: PATHS });
 
 /**
  * The database with the content files laid over it, by the same rules as the seed
@@ -47,7 +47,10 @@ export function overlaySeed(db: StoredCatalog, files: Catalog): Catalog {
     if (p.status === "published") posts.set(p.id, p);
     else posts.delete(p.id);
   }
-  return { creators: [...creators.values()], templates: [...templates.values()], concepts: [...concepts.values()], posts: [...posts.values()] };
+  // the code's paths first, in their order, then the imported ones (an import can't take a code path's id)
+  const codePaths = files.paths ?? [];
+  const paths = [...codePaths, ...(db.paths ?? []).filter((p) => !codePaths.some((c) => c.id === p.id))];
+  return { creators: [...creators.values()], templates: [...templates.values()], concepts: [...concepts.values()], posts: [...posts.values()], paths };
 }
 
 export interface ContentIndex {
@@ -59,6 +62,8 @@ export interface ContentIndex {
   concepts: Concept[];
   conceptById: Map<string, Concept>;
   templates: PostTemplate[];
+  /** every learning path; only its published posts are served */
+  paths: LearningPath[];
 }
 
 /**
@@ -95,7 +100,8 @@ export function indexCatalog(c: Catalog): ContentIndex {
   });
   const byId = new Map(views.map((v) => [v.id, v]));
   const main = views.filter((v) => mainPost.get(v.conceptId)?.id === v.id);
-  return { views, byId, main, mainByConcept: new Map(main.map((v) => [v.conceptId, v])), concepts: c.concepts, conceptById, templates: c.templates };
+  const paths = (c.paths ?? []).filter((p) => topicById(p.topic));
+  return { views, byId, main, mainByConcept: new Map(main.map((v) => [v.conceptId, v])), concepts: c.concepts, conceptById, templates: c.templates, paths };
 }
 
 const RETRY_MS = 5_000;
@@ -153,7 +159,7 @@ export interface FeedPage {
 export function feedPage(ix: ContentIndex, mode: FeedMode, input: FeedInput, seed: number, offset: number, limit = PAGE_SIZE): FeedPage {
   // Paths and single posts name posts directly; other feeds show one post per concept.
   const pool = mode.kind === "path" || mode.kind === "single" ? ix.views : ix.main;
-  const all = buildFeed(mode, input, seed, pool);
+  const all = buildFeed(mode, input, seed, pool, ix.paths);
   const size = mode.kind === "path" ? all.length : Math.min(Math.max(1, limit), MAX_PAGE);
   const items = all.slice(offset, offset + size);
   const end = offset + items.length;
@@ -186,6 +192,8 @@ export interface Summary {
   topics: Partial<Record<TopicId, { total: number; done: number }>>;
   /** posts per path, and how many of their concepts the user has seen */
   paths: Record<string, { total: number; done: number }>;
+  /** the track's paths with at least one published post, in order (code paths first, then imported ones) */
+  pathList: PathCard[];
   /** formats in this track with their post counts: stories first (most posts first), plain concepts last */
   formats: (FormatCard & { count: number })[];
   /** reviews due now in this track */
@@ -203,10 +211,15 @@ export function summary(ix: ContentIndex, track: TrackId, seen: string[], due: s
     if (seenSet.has(c.id)) t.done++;
   }
   const paths: Summary["paths"] = {};
-  for (const p of PATHS) {
+  const pathList: PathCard[] = [];
+  for (const p of ix.paths) {
     if (trackOfTopic(p.topic) !== track) continue;
-    const ids = getPosts(ix, p.postIds).map((v) => v.conceptId);
+    const published = getPosts(ix, p.postIds);
+    if (!published.length) continue;
+    const ids = published.map((v) => v.conceptId);
     paths[p.id] = { total: ids.length, done: ids.filter((id) => seenSet.has(id)).length };
+    // only published post ids: the phone uses them to show the path offline
+    pathList.push({ id: p.id, name: p.name, topic: p.topic, description: p.description, postIds: published.map((v) => v.id) });
   }
   const formats = new Map<string, FormatCard & { count: number }>();
   for (const v of ix.main) {
@@ -219,8 +232,5 @@ export function summary(ix: ContentIndex, track: TrackId, seen: string[], due: s
     const v = ix.mainByConcept.get(id);
     return v?.question && trackOfTopic(v.topic) === track;
   }).length;
-  return { topics, paths, formats: [...formats.values()].sort((a, b) => Number(a.id === "concept") - Number(b.id === "concept") || b.count - a.count), due: dueCount };
+  return { topics, paths, pathList, formats: [...formats.values()].sort((a, b) => Number(a.id === "concept") - Number(b.id === "concept") || b.count - a.count), due: dueCount };
 }
-
-/** Path ids are checked against the list the phone also has. */
-export const isPath = (id: string) => PATHS.some((p) => p.id === id);

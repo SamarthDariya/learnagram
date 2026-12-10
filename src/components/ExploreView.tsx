@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { PATHS, topicById, topicsIn, trackOfTopic } from "@/content/topics";
 import type { TopicId } from "@/content/types";
+import type { FeedMode } from "@/lib/feed";
 import { searchPosts, type SearchHit } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { SearchIcon } from "./icons";
@@ -22,7 +23,7 @@ export function ExploreView({
 }: {
   active: boolean;
   onTopic: (t: TopicId) => void;
-  onPath: (id: string) => void;
+  onPath: (mode: Extract<FeedMode, { kind: "path" }>) => void;
   onFormat: (formatId: string) => void;
   onOpenConcept: (id: string) => void;
 }) {
@@ -100,13 +101,13 @@ export function ExploreView({
 
             <h2 className="mt-6 mb-3 text-lg font-bold">Learning paths</h2>
             <div className="grid gap-3">
-              {PATHS.filter((p) => trackOfTopic(p.topic) === state.track).map((p) => {
+              {(summary?.pathList ?? PATHS.filter((p) => trackOfTopic(p.topic) === state.track)).map((p) => {
                 // Counts come from the server: it maps the path's published posts to their concepts, which the
                 // phone can't do on its own (a post id isn't a concept id, and unpublished posts don't count).
                 // Until they arrive, show a neutral placeholder rather than an empty bar that reads as 0.
                 const counts = summary?.paths[p.id];
                 return (
-                  <button key={p.id} onClick={() => onPath(p.id)} className="rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent">
+                  <button key={p.id} onClick={() => onPath({ kind: "path", pathId: p.id, name: p.name, postIds: p.postIds })} className="rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent">
                     <div className="flex items-baseline justify-between gap-2">
                       <p className="font-semibold">{p.name}</p>
                       <span className="text-xs text-muted tabular-nums">{counts ? `${counts.done}/${counts.total}` : "\u00a0"}</span>

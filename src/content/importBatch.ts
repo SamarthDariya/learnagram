@@ -1,13 +1,18 @@
 import { parseConcept, parsePostDraft, type PostDraft } from "./parsePost";
 import { postProblems } from "./postRules";
-import type { Concept, PostTemplate } from "./types";
+import type { Concept, PathCard, PostTemplate, TopicId } from "./types";
 
 /**
  * Bulk import (#26): a batch is a JSON file of new concepts and post drafts.
  *
  *   { "concepts": [{ "id", "title", "topic", "related"?, "prerequisites"? }],
  *     "posts": [{ "id", "conceptId", "templateId", "difficulty", "hook", "summary", "takeaway",
- *                 "blocks": [...], "question"?, "deeper"?, "source"? }] }
+ *                 "blocks": [...], "question"?, "deeper"?, "source"? }],
+ *     "paths": [{ "id", "name", "topic", "description", "postIds": [...] }] }
+ *
+ * A path lists post ids in reading order: posts in the batch, or posts that already exist. Importing
+ * a path again replaces its name, description and list (so a batch lists the whole path so far).
+ * Its unpublished posts are left out until they're published.
  *
  * Posts use the same shape as the Studio editor (parsePostDraft) and are matched by id, so
  * importing a fixed batch again updates its drafts. Imports only ever create drafts.
@@ -17,6 +22,8 @@ import type { Concept, PostTemplate } from "./types";
 export const MAX_BATCH_POSTS = 200;
 export const MAX_BATCH_CONCEPTS = 100;
 export const MAX_BATCH_BYTES = 2_000_000;
+export const MAX_BATCH_PATHS = 20;
+export const MAX_PATH_POSTS = 300;
 
 /** Ids that would clash with Studio pages (/studio/new, /studio/import). */
 export const RESERVED_IDS = new Set(["new", "import"]);
@@ -25,6 +32,7 @@ export const POST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export interface Batch {
   concepts: Concept[];
   posts: PostDraft[];
+  paths?: PathCard[];
 }
 
 export type BatchResult<T> = { ok: true; value: T } | { ok: false; problems: string[] };
@@ -42,7 +50,8 @@ export function parseBatch(raw: unknown, topics: readonly string[]): BatchResult
   };
   const rawConcepts = list(r.concepts, "concepts", MAX_BATCH_CONCEPTS);
   const rawPosts = list(r.posts, "posts", MAX_BATCH_POSTS);
-  if (!rawPosts.length && !rawConcepts.length && !problems.length) problems.push("the batch has no posts or concepts");
+  const rawPaths = list(r.paths, "paths", MAX_BATCH_PATHS);
+  if (!rawPosts.length && !rawConcepts.length && !rawPaths.length && !problems.length) problems.push("the batch has no posts, concepts or paths");
 
   const name = (x: unknown, i: number, kind: string) => {
     const id = x && typeof x === "object" && typeof (x as { id?: unknown }).id === "string" ? (x as { id: string }).id : "";
@@ -62,10 +71,34 @@ export function parseBatch(raw: unknown, topics: readonly string[]): BatchResult
     else if (RESERVED_IDS.has(d.value.id)) problems.push(`${name(x, i, "post")}: "${d.value.id}" can't be used as an id`);
     posts.push(d.value);
   });
+  const paths: PathCard[] = [];
+  rawPaths.forEach((x, i) => {
+    const where = name(x, i, "path");
+    const p = parsePath(x, topics);
+    if (typeof p === "string") problems.push(`${where}: ${p}`);
+    else paths.push(p);
+  });
   const dupes = (ids: string[]) => [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
   for (const id of dupes(posts.map((p) => p.id))) problems.push(`post id "${id}" appears more than once`);
   for (const id of dupes(concepts.map((c) => c.id))) problems.push(`concept id "${id}" appears more than once`);
-  return problems.length ? { ok: false, problems } : { ok: true, value: { concepts, posts } };
+  for (const id of dupes(paths.map((p) => p.id))) problems.push(`path id "${id}" appears more than once`);
+  return problems.length ? { ok: false, problems } : { ok: true, value: { concepts, posts, paths } };
+}
+
+/** One path's shape, or what's wrong with it. */
+function parsePath(x: unknown, topics: readonly string[]): PathCard | string {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return "a path is an object";
+  const r = x as Record<string, unknown>;
+  const str = (v: unknown, max: number) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
+  if (typeof r.id !== "string" || !POST_ID.test(r.id)) return "id must be lowercase letters, digits and dashes";
+  if (!str(r.name, 60)) return "name must be 1–60 characters";
+  if (!str(r.description, 200)) return "description must be 1–200 characters";
+  if (typeof r.topic !== "string" || !topics.includes(r.topic)) return `unknown topic "${String(r.topic)}"`;
+  if (!Array.isArray(r.postIds) || !r.postIds.length) return "postIds must be a list of post ids";
+  if (r.postIds.length > MAX_PATH_POSTS) return `a path can have at most ${MAX_PATH_POSTS} posts`;
+  if (!r.postIds.every((id): id is string => typeof id === "string" && POST_ID.test(id))) return "postIds must be post ids";
+  if (new Set(r.postIds).size !== r.postIds.length) return "postIds lists a post more than once";
+  return { id: r.id, name: r.name as string, topic: r.topic as TopicId, description: r.description as string, postIds: r.postIds };
 }
 
 export interface BatchCheck {
@@ -76,11 +109,21 @@ export interface BatchCheck {
 }
 
 /**
- * Checks a parsed batch against what exists: concept and format ids, links between concepts.
- * `concepts` is every concept id that exists outside the batch.
+ * Checks a parsed batch against what exists: concept and format ids, links between concepts, path posts.
+ * `concepts` is every concept id that exists outside the batch; `posts`, every post id (without it,
+ * as in `content:check`, a path's posts outside the batch can't be checked); `codePaths`, the ids of
+ * the paths in the code, which an import can't replace.
  */
-export function checkBatch(batch: Batch, existing: { concepts: ReadonlySet<string>; templates: ReadonlyMap<string, PostTemplate> }): BatchCheck {
+export function checkBatch(
+  batch: Batch,
+  existing: { concepts: ReadonlySet<string>; templates: ReadonlyMap<string, PostTemplate>; posts?: ReadonlySet<string>; codePaths?: ReadonlySet<string> },
+): BatchCheck {
   const problems: string[] = [];
+  const batchPosts = new Set(batch.posts.map((p) => p.id));
+  for (const path of batch.paths ?? []) {
+    if (existing.codePaths?.has(path.id)) problems.push(`path ${path.id}: this id belongs to a path in the code`);
+    if (existing.posts) for (const id of path.postIds) if (!batchPosts.has(id) && !existing.posts.has(id)) problems.push(`path ${path.id}: unknown post "${id}"`);
+  }
   const known = new Set([...existing.concepts, ...batch.concepts.map((c) => c.id)]);
   for (const c of batch.concepts)
     for (const link of [...(c.related ?? []), ...(c.prerequisites ?? [])]) if (!known.has(link)) problems.push(`concept ${c.id}: links to unknown concept "${link}"`);

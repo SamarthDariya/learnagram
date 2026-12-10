@@ -1,5 +1,5 @@
 import { PATHS, topicById, trackOfTopic } from "@/content/topics";
-import type { Difficulty, PostView, TopicId, TrackId } from "@/content/types";
+import type { Difficulty, LearningPath, PostView, TopicId, TrackId } from "@/content/types";
 import type { UserState } from "./state";
 
 /**
@@ -13,7 +13,9 @@ export type FeedMode =
   | { kind: "topic"; topic: TopicId }
   /** one format (incidents, case studies, …) within the user's track */
   | { kind: "format"; format: string }
-  | { kind: "path"; pathId: string }
+  /** `name` and `postIds` come from Explore's list, for the header and for opening the path offline;
+   *  the server uses its own copy of the path */
+  | { kind: "path"; pathId: string; name?: string; postIds?: string[] }
   /** one post, by post id */
   | { kind: "single"; postId: string };
 
@@ -72,7 +74,7 @@ export function feedInputFrom(state: UserState, now = Date.now()): FeedInput {
  * Orders posts; progress, reviews and "I know this" are per concept (post.conceptId).
  * `all` should hold one post per concept for discover/topic feeds (the server passes that).
  */
-export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: PostView[]): FeedItem[] {
+export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: PostView[], paths: Pick<LearningPath, "id" | "postIds">[] = PATHS): FeedItem[] {
   const byId = new Map(all.map((c) => [c.id, c]));
   if (mode.kind === "single") {
     const c = byId.get(mode.postId);
@@ -80,9 +82,10 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
   }
 
   if (mode.kind === "path") {
-    const path = PATHS.find((p) => p.id === mode.pathId);
-    if (!path) return [];
-    return path.postIds
+    // the server passes every path; offline, the phone has the path's posts from Explore
+    const postIds = paths.find((p) => p.id === mode.pathId)?.postIds ?? mode.postIds;
+    if (!postIds) return [];
+    return postIds
       .map((id) => byId.get(id))
       .filter((c): c is PostView => !!c)
       .map((post) => ({ post, review: false }));
@@ -154,7 +157,7 @@ export function mixFormats(items: FeedItem[]): FeedItem[] {
 export function feedTitle(mode: FeedMode, first?: PostView) {
   if (mode.kind === "discover") return "For you";
   if (mode.kind === "format") return first ? `${first.format.emoji} ${first.format.plural}` : "";
-  if (mode.kind === "path") return PATHS.find((p) => p.id === mode.pathId)?.name ?? "Path";
+  if (mode.kind === "path") return mode.name ?? PATHS.find((p) => p.id === mode.pathId)?.name ?? "Path";
   if (mode.kind === "single") return first?.title ?? "";
   return topicById(mode.topic)?.name ?? mode.topic;
 }

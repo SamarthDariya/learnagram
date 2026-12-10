@@ -78,7 +78,7 @@ export function AppShell() {
       />
     ),
     explore: (
-      <ExploreView active={tab === "explore"} onTopic={(topic) => openFeed({ kind: "topic", topic })} onPath={(pathId) => openFeed({ kind: "path", pathId })}
+      <ExploreView active={tab === "explore"} onTopic={(topic) => openFeed({ kind: "topic", topic })} onPath={openFeed}
         onFormat={(format) => openFeed({ kind: "format", format })}
         onOpenConcept={setSheetId}
       />

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { OFFICIAL_CREATOR_ID } from "@/content/catalog";
 import type { Batch } from "@/content/importBatch";
 import { getDb } from "@/db";
-import { concepts, posts, users } from "@/db/schema";
+import { concepts, paths, posts, users } from "@/db/schema";
 import { seedCatalog } from "./content";
 import { deleteContent, loadCatalog, seedContent } from "./contentStore";
 import { importBatch } from "./importStore";
@@ -134,6 +134,33 @@ run("bulk import", () => {
     const free = await go({ concepts: [], posts: [{ ...post(file.id), conceptId: concept.id }] }, false);
     const inDb = !!(await getStudioPost(getDb(), file.id));
     if (!inDb) expect(free.problems).toEqual([`post ${file.id}: this id belongs to a content file`]);
+  });
+
+  it("saves a batch's paths, counts their published posts, and replaces them on the next import", async () => {
+    const id = `ip-${tag}`;
+    try {
+      // a is published, b and c are drafts
+      const pa = await getStudioPost(getDb(), a);
+      if (pa?.post.status !== "published") expect((await publishPost(getDb(), { ...pa!.post }, pa!.updatedAt, adminId)).ok).toBe(true);
+      const series = { id, name: "Imported series", topic: "backend" as const, description: "In reading order", postIds: [b, a] };
+      const checked = await go({ concepts: [], posts: [], paths: [{ ...series, postIds: [a, "no-such-post"] }] }, false);
+      expect(checked.problems).toEqual([`path ${id}: unknown post "no-such-post"`]);
+      const r = await go({ concepts: [], posts: [], paths: [series] });
+      expect(r.problems).toEqual([]);
+      expect(r.paths).toEqual([{ id, name: "Imported series", action: "create", posts: 2, published: 1 }]);
+      const saved = (await loadCatalog(getDb())).paths?.find((p) => p.id === id);
+      expect(saved).toMatchObject({ name: "Imported series", topic: "backend", postIds: [b, a], creatorId: OFFICIAL_CREATOR_ID });
+
+      const again = await go({ concepts: [], posts: [], paths: [{ ...series, name: "Renamed", postIds: [a, b, c] }] });
+      expect(again.paths).toEqual([{ id, name: "Renamed", action: "update", posts: 3, published: 1 }]);
+      expect((await loadCatalog(getDb())).paths?.find((p) => p.id === id)).toMatchObject({ name: "Renamed", postIds: [a, b, c] });
+
+      // a code path's id can't be taken
+      const code = seedCatalog().paths![0];
+      expect((await go({ concepts: [], posts: [], paths: [{ ...series, id: code.id }] }, false)).problems).toEqual([`path ${code.id}: this id belongs to a path in the code`]);
+    } finally {
+      await getDb().delete(paths).where(eq(paths.id, id));
+    }
   });
 
   it("runs two imports of the same new ids one after the other", async () => {

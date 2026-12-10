@@ -43,7 +43,7 @@ for (const file of files) {
     continue;
   }
   const fileIds = new Set(seed.posts.map((p) => p.id));
-  const check = checkBatch(batch.value, { concepts: new Set(seed.concepts.map((c) => c.id)), templates: new Map(seed.templates.map((t) => [t.id, t])) });
+  const check = checkBatch(batch.value, { concepts: new Set(seed.concepts.map((c) => c.id)), templates: new Map(seed.templates.map((t) => [t.id, t])), codePaths: new Set((seed.paths ?? []).map((p) => p.id)) });
   const problems = [...check.problems, ...batch.value.posts.filter((p) => fileIds.has(p.id)).map((p) => `post ${p.id}: this id belongs to a content file`)];
   if (problems.length) {
     console.error(`✗ ${file}: can't be imported\n${problems.map((p) => `  - ${p}`).join("\n")}`);
@@ -51,7 +51,8 @@ for (const file of files) {
     continue;
   }
   const ready = batch.value.posts.filter((p) => !check.notReady.has(p.id)).length;
-  console.log(`✓ ${file}: ${batch.value.posts.length} posts (${ready} ready to publish), ${batch.value.concepts.length} concepts`);
+  const paths = batch.value.paths?.length ? `, ${batch.value.paths.length} path${batch.value.paths.length === 1 ? "" : "s"}` : "";
+  console.log(`✓ ${file}: ${batch.value.posts.length} posts (${ready} ready to publish), ${batch.value.concepts.length} concepts${paths}`);
   for (const [id, problems] of check.notReady) console.log(`  ${id}: to fix before publishing\n${problems.map((p) => `    - ${p}`).join("\n")}`);
 }
 process.exit(failed ? 1 : 0);

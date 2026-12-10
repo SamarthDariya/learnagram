@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { FormatCard, PostView, TopicId, TrackId } from "@/content/types";
+import type { FormatCard, PathCard, PostView, TopicId, TrackId } from "@/content/types";
 import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "./feed";
 
 /**
@@ -153,6 +153,8 @@ export async function searchPosts(track: TrackId, q: string): Promise<SearchHit[
 export interface Summary {
   topics: Partial<Record<TopicId, { total: number; done: number }>>;
   paths: Record<string, { total: number; done: number }>;
+  /** missing in a summary cached before imported paths existed */
+  pathList?: PathCard[];
   formats: (FormatCard & { count: number })[];
   due: number;
 }

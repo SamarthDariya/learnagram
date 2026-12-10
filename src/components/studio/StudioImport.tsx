@@ -52,8 +52,9 @@ export function StudioImport() {
     update: report.posts.filter((p) => p.action === "update").length,
     skip: report.posts.filter((p) => p.action === "skip").length,
     concepts: report.concepts.filter((c) => c.action === "create").length,
+    paths: report.paths.length,
   };
-  const writes = counts ? counts.create + counts.update + counts.concepts : 0;
+  const writes = counts ? counts.create + counts.update + counts.concepts + counts.paths : 0;
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-6">
@@ -114,7 +115,8 @@ export function StudioImport() {
           {report && !done && writes > 0 && (
             <button type="button" onClick={() => run(true)} disabled={busy} className="brand-gradient rounded-full px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
               Import {counts!.create + counts!.update} draft{counts!.create + counts!.update === 1 ? "" : "s"}
-              {counts!.concepts ? ` and ${counts!.concepts} concept${counts!.concepts === 1 ? "" : "s"}` : ""}
+              {counts!.concepts ? `, ${counts!.concepts} concept${counts!.concepts === 1 ? "" : "s"}` : ""}
+              {counts!.paths ? `, ${counts!.paths} path${counts!.paths === 1 ? "" : "s"}` : ""}
             </button>
           )}
         </div>
@@ -137,7 +139,8 @@ export function StudioImport() {
           <p className={`text-sm ${done ? "text-good" : ""}`}>
             {done ? "Imported: " : "Ready to import: "}
             {counts.create} new, {counts.update} updated, {counts.skip} skipped
-            {counts.concepts ? `, ${counts.concepts} new concept${counts.concepts === 1 ? "" : "s"}` : ""}.
+            {counts.concepts ? `, ${counts.concepts} new concept${counts.concepts === 1 ? "" : "s"}` : ""}
+            {counts.paths ? `, ${counts.paths} path${counts.paths === 1 ? "" : "s"}` : ""}.
             {done && " They're drafts: review and publish them from the posts list."}
           </p>
           {report.concepts.some((c) => c.differs) && (
@@ -153,6 +156,19 @@ export function StudioImport() {
                   ))}
               </ul>
             </div>
+          )}
+          {report.paths.length > 0 && (
+            <ul className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line">
+              {report.paths.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-2 bg-surface px-4 py-3 text-sm">
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${ACTION_STYLE[p.action]}`}>{p.action === "create" ? "New path" : "Update path"}</span>
+                  <span className="font-semibold">{p.name}</span>
+                  <span className="text-xs text-muted">
+                    {p.posts} post{p.posts === 1 ? "" : "s"}, {p.published} published now{p.published < p.posts ? "; the rest appear in the path once published" : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
           <ul className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line">
             {report.posts.map((p) => (

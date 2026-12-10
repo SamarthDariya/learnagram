@@ -49,6 +49,24 @@ describe("feed pages", () => {
     expect(page.items.some((i) => i.post.id === knownOne.id)).toBe(false);
   });
 
+  it("serves imported paths next to the code's: only their published posts, in order", () => {
+    const [a, b] = POSTS.filter((p) => p.status === "published" && trackOfTopic(CONCEPTS.find((c) => c.id === p.conceptId)!.topic) === "se");
+    const imported = { id: "imported-path", creatorId: "learnagram", name: "Imported", topic: "system-design" as const, description: "From a batch", postIds: [b.id, "not-published-yet", a.id] };
+    const withPath = indexCatalog(overlaySeed({ ...seedCatalog(), paths: [imported], versions: new Map(), studioEdited: new Set(), studioConcepts: new Set() }, seedCatalog()));
+    const page = feedPage(withPath, { kind: "path", pathId: imported.id }, fresh("se"), 1, 0);
+    expect(page.items.map((i) => i.post.id)).toEqual([b.id, a.id]);
+    const s = summary(withPath, "se", [a.conceptId], []);
+    expect(s.paths[imported.id]).toEqual({ total: 2, done: 1 });
+    // code paths first, then imported ones; each lists only published posts, for opening offline
+    expect(s.pathList.map((p) => p.id)).toEqual([...PATHS.filter((p) => trackOfTopic(p.topic) === "se").map((p) => p.id), imported.id]);
+    expect(s.pathList.at(-1)).toEqual({ id: imported.id, name: "Imported", topic: "system-design", description: "From a batch", postIds: [b.id, a.id] });
+    // a path with nothing published yet isn't listed
+    const empty = indexCatalog(overlaySeed({ ...seedCatalog(), paths: [{ ...imported, postIds: ["not-published-yet"] }], versions: new Map(), studioEdited: new Set(), studioConcepts: new Set() }, seedCatalog()));
+    expect(summary(empty, "se", [], []).pathList.some((p) => p.id === imported.id)).toBe(false);
+    // an unknown path is an empty feed, not an error
+    expect(feedPage(ix, { kind: "path", pathId: "no-such-path" }, fresh("se"), 1, 0).items).toEqual([]);
+  });
+
   it("returns a whole path in one page", () => {
     const path = PATHS[0];
     const page = feedPage(ix, { kind: "path", pathId: path.id }, fresh(trackOfTopic(path.topic)), 1, 0);
@@ -94,7 +112,7 @@ describe("feed request validation", () => {
   const ok = { mode: { kind: "discover" }, input: fresh("se"), seed: 3, offset: 0 };
   it("accepts a valid request", () => expect(parseFeedRequest(ok)).not.toBeNull());
   it("rejects bad modes, tracks and numbers", () => {
-    expect(parseFeedRequest({ ...ok, mode: { kind: "path", pathId: "nope" } })).toBeNull();
+    expect(parseFeedRequest({ ...ok, mode: { kind: "path", pathId: "Not An Id" } })).toBeNull();
     expect(parseFeedRequest({ ...ok, input: { ...ok.input, track: "maths" } })).toBeNull();
     expect(parseFeedRequest({ ...ok, offset: -1 })).toBeNull();
     expect(parseFeedRequest({ ...ok, seed: 1.5 })).toBeNull();

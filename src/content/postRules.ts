@@ -11,6 +11,20 @@ import { isHttps, isLocalPath } from "@/lib/urls";
 const LIMITS = { hook: 160, summary: 1200, takeaway: 240, deeper: 3000, label: 60, text: 1400, item: 300, code: 4000, caption: 110 };
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
+/** Characters per line of slide text on a ~360px-wide phone (17px font). */
+const SLIDE_LINE_CHARS = 36;
+
+/** Roughly how many lines a slide's text takes on a phone: each line break starts a line, an empty line counts as one. */
+export function slideLines(text: string): number {
+  return text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / SLIDE_LINE_CHARS)), 0);
+}
+
+function fitsSlide(errors: string[], where: string, value: string, slot?: TemplateSlot) {
+  if (!slot?.maxLines) return;
+  const lines = slideLines(value);
+  if (lines > slot.maxLines) errors.push(`${where} is too long for one slide (about ${lines} lines, at most ${slot.maxLines}): continue on another slide`);
+}
+
 
 function text(errors: string[], where: string, value: unknown, max: number) {
   if (typeof value !== "string" || !value.trim()) errors.push(`${where} is empty`);
@@ -33,6 +47,7 @@ export function blockProblems(b: Block, where: string, slot?: TemplateSlot): str
       break;
     case "text":
       text(e, `${where} text`, b.body, LIMITS.text);
+      if (typeof b.body === "string") fitsSlide(e, `${where} text`, b.body, slot);
       break;
     case "list":
       itemCount(e, where, b.items.length, slot);
@@ -145,5 +160,8 @@ export function postProblems(p: Post, t: PostTemplate | undefined): string[] {
   const { slots, problems } = matchTemplate(p.blocks, t);
   e.push(...problems);
   p.blocks.forEach((b, i) => e.push(...blockProblems(b, `block ${i + 1} (${b.type})`, slots[i])));
+  // the summary slide shows the post's summary
+  const summarySlot = slots[p.blocks.findIndex((b) => b.type === "summary")];
+  if (typeof p.summary === "string") fitsSlide(e, "summary", p.summary, summarySlot);
   return e;
 }

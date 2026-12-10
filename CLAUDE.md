@@ -63,7 +63,7 @@ Read this file before changing architecture, adding dependencies or adding infra
     without a database, and CI checks every file there. Real-world stories still need their source checked by a person.
 - **Blocks and formats (#11):** a post is cover (hook) → ordered `blocks` (one slide each) → quick check. A format is a
   **template** (`PostTemplate`): which block types a post needs, in what order (`slots`). The built-in ones are `concept`,
-  `deep-dive` (a short summary, then 2–5 text slides), `incident`, `case-study`, `spot-the-bug` and `versus` (`src/content/templates.ts`, synced to the DB by the seed); a new
+  `deep-dive` (a short summary, then as many short text slides as needed, at most 10 lines each), `incident`, `case-study`, `spot-the-bug` and `versus` (`src/content/templates.ts`, synced to the DB by the seed); a new
   format is a new template, and only a new block **type** needs renderer code (`Post.tsx`, `ConceptDetail.tsx`).
   - `postProblems` in `src/content/postRules.ts` is **the one validator** (template slots, item counts, lengths, quiz, source,
     diagram captions against `src/content/scenes.ts`, which a test keeps in step with the drawings).

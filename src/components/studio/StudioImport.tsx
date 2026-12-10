@@ -17,6 +17,8 @@ export function StudioImport() {
   const [problems, setProblems] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
+  // also replace drafts changed in the Studio since their import (published posts never are)
+  const [replace, setReplace] = useState(false);
 
   const reset = (v: string) => {
     setText(v);
@@ -34,7 +36,7 @@ export function StudioImport() {
       return setProblems([`This isn't valid JSON: ${(e as Error).message}`]);
     }
     setBusy(true);
-    const r = await studio.importBatch(batch, write);
+    const r = await studio.importBatch(batch, write, replace);
     setBusy(false);
     if (!r.ok) {
       setReport(null);
@@ -63,7 +65,7 @@ export function StudioImport() {
       </div>
       <p className="mt-2 text-sm text-muted">
         A JSON file with <code>concepts</code> and <code>posts</code> (the same fields as the editor). Every post becomes a <strong>draft</strong>; you review and publish them
-        from the posts list. Importing a fixed batch again updates its drafts, unless they were published or edited here since.
+        from the posts list. Importing a fixed batch again updates its drafts, unless they were published or changed here since (tick the box below to replace changed drafts too).
       </p>
 
       <div className="mt-4 grid gap-2">
@@ -88,6 +90,23 @@ export function StudioImport() {
           spellCheck={false}
           className="w-full rounded-xl border border-line bg-surface px-3 py-2 font-mono text-xs outline-none focus:border-accent"
         />
+        <label className="flex w-fit items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={replace}
+            onChange={(e) => {
+              setReplace(e.target.checked);
+              // the report was made with the other setting: check again
+              setReport(null);
+              setDone(false);
+            }}
+            className="mt-1 h-4 w-4 accent-[var(--accent)]"
+          />
+          <span>
+            Also replace drafts that were changed in the Studio since they were imported
+            <span className="block text-xs text-muted">Publishing and unpublishing count as changes. Their Studio edits are lost; published posts are never replaced.</span>
+          </span>
+        </label>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => run(false)} disabled={busy || !text.trim()} className="rounded-full border border-line px-4 py-2 text-sm font-semibold disabled:opacity-40">
             Check

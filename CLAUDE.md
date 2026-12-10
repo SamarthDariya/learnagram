@@ -58,7 +58,8 @@ Read this file before changing architecture, adding dependencies or adding infra
   `src/content/importBatch.ts`. Import it on the Studio's Import page (`/studio/import`): Check shows what will happen,
   Import writes it in one transaction. Posts always land as **drafts** of the official creator, owned by the Studio
   (`studio_edited_at`, `imported_at`); importing a fixed batch again updates drafts that nobody edited since, never a
-  published post or one that wasn't imported. Concepts are created when missing, never changed.
+  published post or one that wasn't imported. A box on the Import page also replaces drafts changed in the Studio since
+  their import (publishing and unpublishing count as changes). Concepts are created when missing, never changed.
   - AI-drafted batches go in `content-drafts/` (see `example-batch.json`); `npm run content:check -- <files or folder>` checks them
     without a database, and CI checks every file there. Real-world stories still need their source checked by a person.
 - **Blocks and formats (#11):** a post is cover (hook) → ordered `blocks` (one slide each) → quick check. A format is a

@@ -12,7 +12,8 @@ import type { Catalog } from "./contentStore";
  * Bulk import (#26). Every post lands as a draft of the official creator, owned by the Studio
  * (the content files never change it). Importing the same batch again updates its drafts, but
  * (back to draft) but never a post that is published, was edited in the Studio since its import,
- * or wasn't imported.
+ * or wasn't imported. With `replaceEdited`, drafts changed in the Studio since their import are
+ * replaced too (published posts never are).
  * Concepts in the batch are created when missing (never with a content file's id); an existing
  * concept is left as it is. A status change in the Studio (e.g. reject) isn't an edit here.
  */
@@ -41,14 +42,17 @@ const columns = (d: PostDraft) => ({
   source: d.source ?? null,
 });
 
-const skipReason = (row: { status: PostStatus; importedAt: Date | null; studioEditedAt: Date | null }): string | undefined => {
-  if (!row.importedAt) return "a post with this id already exists and wasn't imported";
-  if (row.status === "published") return "already published: change it in the Studio";
-  if (row.studioEditedAt && row.studioEditedAt > row.importedAt) return "edited in the Studio since it was imported";
-  return undefined;
-};
+const EDITED = "edited in the Studio since it was imported";
+/** Why a saved post can't be updated by the import ("skip"), or a note on the update. */
+function decide(row: { status: PostStatus; importedAt: Date | null; studioEditedAt: Date | null }, replaceEdited: boolean): { skip?: string; note?: string } {
+  if (!row.importedAt) return { skip: "a post with this id already exists and wasn't imported" };
+  if (row.status === "published") return { skip: "already published: change it in the Studio" };
+  // publishing and unpublishing count as Studio changes too
+  if (row.studioEditedAt && row.studioEditedAt > row.importedAt) return replaceEdited ? { note: "replaces the changes made in the Studio" } : { skip: EDITED };
+  return {};
+}
 
-async function plan(tx: Tx, batch: Batch, files: Catalog): Promise<ImportReport> {
+async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean): Promise<ImportReport> {
   const ids = batch.posts.map((p) => p.id);
   const [conceptRows, templateRows, postRows] = await Promise.all([
     tx.select().from(concepts),
@@ -72,8 +76,9 @@ async function plan(tx: Tx, batch: Batch, files: Catalog): Promise<ImportReport>
     if (fileIds.has(p.id) && !byId.has(p.id)) problems.push(`post ${p.id}: this id belongs to a content file`);
     const row = byId.get(p.id);
     if (!row) return { id: p.id, action: "create", notReady };
-    const reason = skipReason(row);
-    return reason ? { id: p.id, action: "skip", reason, notReady } : { id: p.id, action: "update", notReady };
+    const d = decide(row, replaceEdited);
+    if (d.skip) return { id: p.id, action: "skip", reason: d.skip, notReady };
+    return d.note ? { id: p.id, action: "update", reason: d.note, notReady } : { id: p.id, action: "update", notReady };
   });
   // a content file's concept that the seed hasn't added yet: creating it here would make it a
   // Studio concept, and the next seed would stop on the clash
@@ -109,11 +114,11 @@ export function isIdClash(e: unknown): boolean {
 }
 
 /** Checks a batch against the database; with `write`, imports it (all or nothing). */
-export async function importBatch(db: DB, batch: Batch, opts: { write: boolean; creatorId: string; files?: Catalog }): Promise<ImportReport> {
+export async function importBatch(db: DB, batch: Batch, opts: { write: boolean; creatorId: string; files?: Catalog; replaceEdited?: boolean }): Promise<ImportReport> {
   return db.transaction(async (tx) => {
     // one import at a time: two imports of the same new ids would otherwise both plan "create"
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('learnagram:import'))`);
-    const report = await plan(tx, batch, opts.files ?? seedCatalog());
+    const report = await plan(tx, batch, opts.files ?? seedCatalog(), opts.replaceEdited === true);
     if (!opts.write || report.problems.length) return report;
     const now = new Date();
     const newConcepts = batch.concepts.filter((c) => report.concepts.some((a) => a.id === c.id && a.action === "create"));

@@ -91,7 +91,7 @@ export function SlideBody({
       return (
         <div className={pad}>
           <SlideLabel color={color}>{b.label}</SlideLabel>
-          <p className="my-auto text-[17px] leading-relaxed text-fg/95">{post.summary}</p>
+          <p className="my-auto text-[17px] leading-relaxed whitespace-pre-line text-fg/95">{post.summary}</p>
         </div>
       );
     case "takeaway":
@@ -108,7 +108,7 @@ export function SlideBody({
       return (
         <div className={pad}>
           <SlideLabel color={color}>{b.label}</SlideLabel>
-          <p className="my-auto text-[17px] leading-relaxed text-fg/95">{b.body}</p>
+          <p className="my-auto text-[17px] leading-relaxed whitespace-pre-line text-fg/95">{b.body}</p>
           {b.showSource && post.source && <SourceLink source={post.source} />}
         </div>
       );

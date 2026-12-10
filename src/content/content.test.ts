@@ -4,6 +4,7 @@ import { SE_SCENES } from "@/visuals/scenes";
 import { CONCEPTS, CREATORS, OFFICIAL_CREATOR_ID, POSTS, TEMPLATES } from "./catalog";
 import { postProblems } from "./postRules";
 import { SCENES as SCENE_LIST } from "./scenes";
+import type { Post } from "./types";
 import PUBLISHED_IDS from "./published-posts.json";
 import { PATHS, SUBJECTS, TOPICS, trackOfTopic } from "./topics";
 
@@ -71,6 +72,19 @@ describe("concepts and posts", () => {
     expect(mediaProblems("https://cdn.example.com/a.png")).toEqual([]);
     expect(mediaProblems("/media/a.png")).toEqual([]);
     for (const bad of ["//evil.example/a.png", "/\\evil.example/a.png", "http://example.com/a.png", "javascript:alert(1)"]) expect(mediaProblems(bad), bad).not.toEqual([]);
+  });
+
+  it("takes deep dives as a summary, then one or more text slides, then the optional example and pitfalls", () => {
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === "deep-dive");
+    const text = (label: string) => ({ type: "text" as const, label, body: "One step of the idea." });
+    const deepDive = (blocks: Post["blocks"]) => postProblems({ ...base, templateId: "deep-dive", blocks }, template);
+    expect(deepDive([{ type: "summary", label: "The idea" }, text("Step 1"), text("Step 2"), text("Step 3"), { type: "takeaway" }])).toEqual([]);
+    const code = { type: "code" as const, label: "Example", language: "text", code: "1 + 1 = 2" };
+    const pitfalls = { type: "list" as const, label: "Pitfalls", items: ["one", "two"] };
+    expect(deepDive([{ type: "summary", label: "The idea" }, text("Step 1"), code, pitfalls, { type: "takeaway" }])).toEqual([]);
+    expect(deepDive([{ type: "summary", label: "The idea" }, { type: "takeaway" }])).toContainEqual(expect.stringContaining('missing a "text" block'));
+    expect(deepDive([{ type: "summary", label: "The idea" }, text("Step 1"), code, text("Step 2"), { type: "takeaway" }])).not.toEqual([]);
   });
 
   it("only seeds real-world stories that link their https source", () => {

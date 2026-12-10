@@ -41,12 +41,12 @@ export function ConceptDetail({ concept, onOpen }: { concept: PostView; onOpen: 
         </button>
       </div>
 
-      <p className="text-[15px] leading-relaxed text-fg/90">{concept.summary}</p>
+      <p className="text-[15px] leading-relaxed whitespace-pre-line text-fg/90">{concept.summary}</p>
 
       {concept.deeper && (
         <div className="rounded-2xl bg-surface-2 p-4">
           <p className="mb-1 text-xs font-semibold tracking-wider text-muted uppercase">Going deeper</p>
-          <p className="text-[15px] leading-relaxed">{concept.deeper}</p>
+          <p className="text-[15px] leading-relaxed whitespace-pre-line">{concept.deeper}</p>
         </div>
       )}
 

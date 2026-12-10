@@ -402,6 +402,11 @@ export function StudioEditor({ id }: { id?: string }) {
 
       <aside className="grid content-start gap-5 lg:sticky lg:top-16 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto">
         {view && <Preview view={view} focus={focus} />}
+        {view?.deeper && (
+          <Section title="Teach me more (Going deeper)">
+            <p className="max-h-80 overflow-y-auto text-sm leading-relaxed whitespace-pre-line">{view.deeper}</p>
+          </Section>
+        )}
         <Section title={problems.length ? `To fix before publishing (${problems.length})` : "Checks"}>
           {problems.length ? (
             <ul className="grid gap-1 text-xs text-bad">

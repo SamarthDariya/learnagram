@@ -63,6 +63,13 @@ describe("feed pages", () => {
     // a path with nothing published yet isn't listed
     const empty = indexCatalog(overlaySeed({ ...seedCatalog(), paths: [{ ...imported, postIds: ["not-published-yet"] }], versions: new Map(), studioEdited: new Set(), studioConcepts: new Set() }, seedCatalog()));
     expect(summary(empty, "se", [], []).pathList.some((p) => p.id === imported.id)).toBe(false);
+    // a code path wins over an imported path with its id, with a warning
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const code = PATHS[0];
+    const shadowed = overlaySeed({ ...seedCatalog(), paths: [{ ...imported, id: code.id }], versions: new Map(), studioEdited: new Set(), studioConcepts: new Set() }, seedCatalog());
+    expect(shadowed.paths?.filter((p) => p.id === code.id)).toEqual([code]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(code.id));
+    warn.mockRestore();
     // an unknown path is an empty feed, not an error
     expect(feedPage(ix, { kind: "path", pathId: "no-such-path" }, fresh("se"), 1, 0).items).toEqual([]);
   });
@@ -192,7 +199,7 @@ describe("format mixing with reviews", () => {
 describe("content files over the database (PR previews, before the seed runs)", () => {
   const files = seedCatalog();
   const [a, b, c] = files.posts;
-  const stored = (posts: typeof files.posts, versions: [string, number][], studioEdited: string[] = []) => ({ ...files, posts, versions: new Map(versions), studioEdited: new Set(studioEdited), studioConcepts: new Set<string>() });
+  const stored = (posts: typeof files.posts, versions: [string, number][], studioEdited: string[] = []) => ({ ...files, posts, paths: [], versions: new Map(versions), studioEdited: new Set(studioEdited), studioConcepts: new Set<string>() });
   const ids = (cat: ReturnType<typeof overlaySeed>) => new Set(cat.posts.map((p) => p.id));
 
   it("shows every file post on an empty database", () => {

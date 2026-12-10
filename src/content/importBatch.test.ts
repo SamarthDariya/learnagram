@@ -75,6 +75,13 @@ describe("bulk import batches", () => {
     expect(checkBatch(parsed.value, { ...existing, posts: new Set() }).problems).toEqual(['path my-series: unknown post "saved-post"']);
     expect(checkBatch(parsed.value, { ...existing, codePaths: new Set(["my-series"]) }).problems).toEqual(["path my-series: this id belongs to a path in the code"]);
 
+    // posts must be in the path's track: here saved-post's concept is a JEE topic
+    const tracks = { ...existing, postConcepts: new Map([["saved-post", "physics-concept"]]), conceptTopics: new Map([["physics-concept", "optics" as const]]) };
+    expect(checkBatch(parsed.value, tracks).problems).toEqual(['path my-series: post "saved-post" is in another track (jee), not se']);
+    // other topics in the same track are fine
+    const sameTrack = { ...tracks, conceptTopics: new Map([["physics-concept", "databases" as const]]) };
+    expect(checkBatch(parsed.value, sameTrack).problems).toEqual([]);
+
     const problems = (p: object) => {
       const b = parseBatch({ paths: [{ ...path, ...p }] }, topics);
       return b.ok ? [] : b.problems;

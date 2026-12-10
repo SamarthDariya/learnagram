@@ -43,7 +43,10 @@ for (const file of files) {
     continue;
   }
   const fileIds = new Set(seed.posts.map((p) => p.id));
-  const check = checkBatch(batch.value, { concepts: new Set(seed.concepts.map((c) => c.id)), templates: new Map(seed.templates.map((t) => [t.id, t])), codePaths: new Set((seed.paths ?? []).map((p) => p.id)) });
+  const check = checkBatch(batch.value, { concepts: new Set(seed.concepts.map((c) => c.id)), templates: new Map(seed.templates.map((t) => [t.id, t])), codePaths: new Set((seed.paths ?? []).map((p) => p.id)),
+    conceptTopics: new Map(seed.concepts.map((c) => [c.id, c.topic])),
+    postConcepts: new Map(seed.posts.map((p) => [p.id, p.conceptId])),
+  });
   const problems = [...check.problems, ...batch.value.posts.filter((p) => fileIds.has(p.id)).map((p) => `post ${p.id}: this id belongs to a content file`)];
   if (problems.length) {
     console.error(`✗ ${file}: can't be imported\n${problems.map((p) => `  - ${p}`).join("\n")}`);

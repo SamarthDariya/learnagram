@@ -2,7 +2,7 @@ import "server-only";
 import { eq, inArray, sql } from "drizzle-orm";
 import { checkBatch, type Batch } from "@/content/importBatch";
 import type { PostDraft } from "@/content/parsePost";
-import type { PostStatus } from "@/content/types";
+import type { PostStatus, TopicId } from "@/content/types";
 import type { DB } from "@/db";
 import { concepts, paths, posts, postTemplates } from "@/db/schema";
 import { seedCatalog } from "./content";
@@ -61,7 +61,7 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
     tx.select().from(concepts),
     tx.select().from(postTemplates),
     ids.length ? tx.select().from(posts).where(inArray(posts.id, ids)).for("update") : Promise.resolve([]),
-    tx.select({ id: posts.id, status: posts.status }).from(posts),
+    tx.select({ id: posts.id, status: posts.status, conceptId: posts.conceptId }).from(posts),
     tx.select({ id: paths.id }).from(paths),
   ]);
   const publishedPosts = new Set([...allPosts.filter((r) => r.status === "published").map((r) => r.id), ...files.posts.filter((p) => p.status === "published").map((p) => p.id)]);
@@ -76,6 +76,8 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
     ),
     posts: new Set([...allPosts.map((r) => r.id), ...fileIds]),
     codePaths: new Set((files.paths ?? []).map((p) => p.id)),
+    conceptTopics: new Map([...files.concepts.map((c): [string, TopicId] => [c.id, c.topic]), ...conceptRows.map((r): [string, TopicId] => [r.id, r.topic as TopicId])]),
+    postConcepts: new Map([...files.posts.map((p): [string, string] => [p.id, p.conceptId]), ...allPosts.map((r): [string, string] => [r.id, r.conceptId])]),
   });
   const savedPaths = new Set(pathRows.map((r) => r.id));
   const byId = new Map(postRows.map((r) => [r.id, r]));

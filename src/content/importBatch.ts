@@ -1,5 +1,6 @@
 import { parseConcept, parsePostDraft, type PostDraft } from "./parsePost";
 import { postProblems } from "./postRules";
+import { trackOfTopic } from "./topics";
 import type { Concept, PathCard, PostTemplate, TopicId } from "./types";
 
 /**
@@ -112,17 +113,33 @@ export interface BatchCheck {
  * Checks a parsed batch against what exists: concept and format ids, links between concepts, path posts.
  * `concepts` is every concept id that exists outside the batch; `posts`, every post id (without it,
  * as in `content:check`, a path's posts outside the batch can't be checked); `codePaths`, the ids of
- * the paths in the code, which an import can't replace.
+ * the paths in the code, which an import can't replace. `conceptTopics` (concept id → topic) and
+ * `postConcepts` (post id → concept id) of what exists let a path's posts be checked against its track.
  */
 export function checkBatch(
   batch: Batch,
-  existing: { concepts: ReadonlySet<string>; templates: ReadonlyMap<string, PostTemplate>; posts?: ReadonlySet<string>; codePaths?: ReadonlySet<string> },
+  existing: {
+    concepts: ReadonlySet<string>;
+    templates: ReadonlyMap<string, PostTemplate>;
+    posts?: ReadonlySet<string>;
+    codePaths?: ReadonlySet<string>;
+    conceptTopics?: ReadonlyMap<string, TopicId>;
+    postConcepts?: ReadonlyMap<string, string>;
+  },
 ): BatchCheck {
   const problems: string[] = [];
   const batchPosts = new Set(batch.posts.map((p) => p.id));
+  const conceptOf = new Map([...(existing.postConcepts ?? []), ...batch.posts.map((p): [string, string] => [p.id, p.conceptId])]);
+  const topicOf = new Map([...(existing.conceptTopics ?? []), ...batch.concepts.map((c): [string, TopicId] => [c.id, c.topic])]);
   for (const path of batch.paths ?? []) {
     if (existing.codePaths?.has(path.id)) problems.push(`path ${path.id}: this id belongs to a path in the code`);
     if (existing.posts) for (const id of path.postIds) if (!batchPosts.has(id) && !existing.posts.has(id)) problems.push(`path ${path.id}: unknown post "${id}"`);
+    // a path belongs to one track (its topic's); its posts may come from any topic in that track
+    const track = trackOfTopic(path.topic);
+    for (const id of path.postIds) {
+      const topic = topicOf.get(conceptOf.get(id) ?? "");
+      if (topic && trackOfTopic(topic) !== track) problems.push(`path ${path.id}: post "${id}" is in another track (${trackOfTopic(topic)}), not ${track}`);
+    }
   }
   const known = new Set([...existing.concepts, ...batch.concepts.map((c) => c.id)]);
   for (const c of batch.concepts)

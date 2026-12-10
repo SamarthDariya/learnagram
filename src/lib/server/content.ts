@@ -49,7 +49,9 @@ export function overlaySeed(db: StoredCatalog, files: Catalog): Catalog {
   }
   // the code's paths first, in their order, then the imported ones (an import can't take a code path's id)
   const codePaths = files.paths ?? [];
-  const paths = [...codePaths, ...(db.paths ?? []).filter((p) => !codePaths.some((c) => c.id === p.id))];
+  const hidden = (db.paths ?? []).filter((p) => codePaths.some((c) => c.id === p.id)).map((p) => p.id);
+  if (hidden.length) console.warn(`learning paths: these imported paths are hidden by a path in the code with the same id; rename the code's path: ${hidden.join(", ")}`);
+  const paths = [...codePaths, ...(db.paths ?? []).filter((p) => !hidden.includes(p.id))];
   return { creators: [...creators.values()], templates: [...templates.values()], concepts: [...concepts.values()], posts: [...posts.values()], paths };
 }
 

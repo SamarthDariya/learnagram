@@ -24,6 +24,23 @@ export const BUILT_IN_TEMPLATES: PostTemplate[] = [
     ],
   },
   {
+    id: "deep-dive",
+    name: "Deep dive",
+    plural: "Deep dives",
+    emoji: "🔬",
+    coverHint: "One idea, step by step",
+    requiresSource: false,
+    builtIn: true,
+    slots: [
+      { type: "diagram", optional: true, hint: "Animated diagram drawn in code" },
+      { type: "summary", label: "The idea", hint: "The short version, a few sentences", maxLines: 10 },
+      { type: "text", repeat: true, hint: "One step per slide, as many slides as needed; short slides read faster than big paragraphs", maxLines: 10 },
+      { type: "code", label: "Example", optional: true, hint: "Code, or language \"text\" for worked numbers" },
+      { type: "list", label: "Pitfalls", optional: true, minItems: 2, maxItems: 5 },
+      { type: "takeaway" },
+    ],
+  },
+  {
     id: "incident",
     name: "Incident",
     plural: "Incidents",

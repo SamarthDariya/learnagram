@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { PHYSICS_SCENES } from "@/visuals/physics";
 import { SE_SCENES } from "@/visuals/scenes";
 import { CONCEPTS, CREATORS, OFFICIAL_CREATOR_ID, POSTS, TEMPLATES } from "./catalog";
-import { postProblems } from "./postRules";
+import { postProblems, slideLines } from "./postRules";
 import { SCENES as SCENE_LIST } from "./scenes";
+import type { Post } from "./types";
 import PUBLISHED_IDS from "./published-posts.json";
 import { PATHS, SUBJECTS, TOPICS, trackOfTopic } from "./topics";
 
@@ -71,6 +72,35 @@ describe("concepts and posts", () => {
     expect(mediaProblems("https://cdn.example.com/a.png")).toEqual([]);
     expect(mediaProblems("/media/a.png")).toEqual([]);
     for (const bad of ["//evil.example/a.png", "/\\evil.example/a.png", "http://example.com/a.png", "javascript:alert(1)"]) expect(mediaProblems(bad), bad).not.toEqual([]);
+  });
+
+  it("takes deep dives as a summary, then one or more text slides, then the optional example and pitfalls", () => {
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === "deep-dive");
+    const text = (label: string) => ({ type: "text" as const, label, body: "One step of the idea." });
+    const deepDive = (blocks: Post["blocks"]) => postProblems({ ...base, templateId: "deep-dive", blocks }, template);
+    expect(deepDive([{ type: "summary", label: "The idea" }, text("Step 1"), text("Step 2"), text("Step 3"), { type: "takeaway" }])).toEqual([]);
+    const code = { type: "code" as const, label: "Example", language: "text", code: "1 + 1 = 2" };
+    const pitfalls = { type: "list" as const, label: "Pitfalls", items: ["one", "two"] };
+    expect(deepDive([{ type: "summary", label: "The idea" }, text("Step 1"), code, pitfalls, { type: "takeaway" }])).toEqual([]);
+    expect(deepDive([{ type: "summary", label: "The idea" }, { type: "takeaway" }])).toContainEqual(expect.stringContaining('missing a "text" block'));
+    expect(deepDive([{ type: "summary", label: "The idea" }, text("Step 1"), code, text("Step 2"), { type: "takeaway" }])).not.toEqual([]);
+  });
+
+  it("makes deep-dive text that won't fit one phone screen continue on another slide", () => {
+    expect(slideLines("short")).toBe(1);
+    expect(slideLines("a\n\nb")).toBe(3);
+    expect(slideLines("x".repeat(73))).toBe(3);
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === "deep-dive");
+    const long = Array.from({ length: 11 }, (_, i) => `• point ${i + 1}`).join("\n");
+    const problems = (summary: string, body: string) =>
+      postProblems({ ...base, templateId: "deep-dive", summary, blocks: [{ type: "summary", label: "The idea" }, { type: "text", label: "Step", body }, { type: "takeaway" }] }, template).filter((e) => e.includes("another slide"));
+    expect(problems("Short idea.", "Fits on one screen.")).toEqual([]);
+    expect(problems("Short idea.", long)).toEqual([expect.stringContaining("block 2 (text) text is too long for one slide (about 11 lines, at most 10)")]);
+    expect(problems(long, "Fits.")).toEqual([expect.stringContaining("summary is too long for one slide")]);
+    // other formats keep their own rules: a concept's summary has no line limit
+    expect(postProblems({ ...base, summary: long }, TEMPLATES.find((t) => t.id === "concept")).filter((e) => e.includes("another slide"))).toEqual([]);
   });
 
   it("only seeds real-world stories that link their https source", () => {

@@ -8,7 +8,8 @@ import { importBatch, isIdClash } from "@/lib/server/importStore";
 import { readJson } from "@/lib/server/readJson";
 
 /**
- * Bulk import (#26): { batch, write }. Without `write` it only reports what would happen.
+ * Bulk import (#26): { batch, write, replaceEdited }. Without `write` it only reports what would happen.
+ * `replaceEdited` also replaces drafts changed in the Studio since their import.
  * Posts land as drafts; nothing is published.
  */
 export async function POST(req: Request) {
@@ -16,13 +17,13 @@ export async function POST(req: Request) {
   if ("error" in a) return a.error;
   const body = await readJson(req, MAX_BATCH_BYTES);
   if ("error" in body) return body.error;
-  const r = (body.value && typeof body.value === "object" ? body.value : {}) as { batch?: unknown; write?: unknown };
+  const r = (body.value && typeof body.value === "object" ? body.value : {}) as { batch?: unknown; write?: unknown; replaceEdited?: unknown };
   const batch = parseBatch(r.batch, TOPICS.map((t) => t.id));
   if (!batch.ok) return NextResponse.json({ error: "invalid", problems: batch.problems }, { status: 400, headers: NO_STORE });
   const write = r.write === true;
   let report;
   try {
-    report = await importBatch(getDb(), batch.value, { write, creatorId: OFFICIAL_CREATOR_ID });
+    report = await importBatch(getDb(), batch.value, { write, creatorId: OFFICIAL_CREATOR_ID, replaceEdited: r.replaceEdited === true });
   } catch (e) {
     if (!isIdClash(e)) throw e;
     const problems = ["a post or concept with one of these ids was created while importing: press Check again"];

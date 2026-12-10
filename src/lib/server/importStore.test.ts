@@ -75,6 +75,26 @@ run("bulk import", () => {
     expect((await getStudioPost(getDb(), c))?.post).toMatchObject({ hook: "A fixed hook?", status: "draft" });
   });
 
+  it("replaces drafts changed in the Studio only when asked, and still never a published post", async () => {
+    // b was edited in the Studio above; a is published
+    const checked = await go(batch("Replaced from the batch?"), false);
+    expect(checked.posts.find((p) => p.id === b)).toMatchObject({ action: "skip", reason: "edited in the Studio since it was imported" });
+    const r = await importBatch(getDb(), batch("Replaced from the batch?"), { write: true, creatorId: OFFICIAL_CREATOR_ID, replaceEdited: true });
+    expect(r.posts).toEqual([
+      expect.objectContaining({ id: a, action: "skip", reason: "already published: change it in the Studio" }),
+      expect.objectContaining({ id: b, action: "update", reason: "replaces the changes made in the Studio" }),
+      expect.objectContaining({ id: c, action: "update" }),
+    ]);
+    expect((await getStudioPost(getDb(), a))?.post.hook).toBe("Why does this happen?");
+    expect((await getStudioPost(getDb(), b))?.post).toMatchObject({ hook: "Replaced from the batch?", status: "draft" });
+    // published, then unpublished: a Studio change, so replaced only when asked
+    const pa = await getStudioPost(getDb(), a);
+    expect((await setPostStatus(getDb(), a, "draft", pa!.updatedAt)).ok).toBe(true);
+    expect((await go(batch("Again?"), false)).posts.find((p) => p.id === a)).toMatchObject({ action: "skip", reason: "edited in the Studio since it was imported" });
+    await importBatch(getDb(), batch("Again?"), { write: true, creatorId: OFFICIAL_CREATOR_ID, replaceEdited: true });
+    expect((await getStudioPost(getDb(), a))?.post).toMatchObject({ hook: "Again?", status: "draft" });
+  });
+
   it("puts a rejected import back in draft when the batch is imported again", async () => {
     const pc = await getStudioPost(getDb(), c);
     expect((await setPostStatus(getDb(), c, "rejected", pc!.updatedAt)).ok).toBe(true);

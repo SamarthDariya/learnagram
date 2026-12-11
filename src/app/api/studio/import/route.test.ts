@@ -47,4 +47,23 @@ describe("POST /api/studio/import", () => {
     expect(await flags({ write: true, replaceEdited: true })).toEqual({ write: true, replaceEdited: true });
     for (const v of ["true", 1, null, {}, undefined]) expect(await flags({ write: v, replaceEdited: v }), String(v)).toEqual({ write: false, replaceEdited: false });
   });
+
+  it("clears the content cache only after writing paths", async () => {
+    const withPaths = { ...report, paths: [{ id: "p", action: "create", posts: 1, published: 0 }] };
+    // a check with paths, and a write without them, leave the cache alone
+    importBatch.mockResolvedValueOnce(withPaths);
+    expect((await call({ batch: example })).status).toBe(200);
+    expect((await call({ batch: example, write: true })).status).toBe(200);
+    expect(forgetContent).not.toHaveBeenCalled();
+    // a write that saved paths serves them at once
+    importBatch.mockResolvedValueOnce(withPaths);
+    expect((await call({ batch: example, write: true })).status).toBe(200);
+    expect(forgetContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't clear the cache when the import reports problems", async () => {
+    importBatch.mockResolvedValueOnce({ ...report, paths: [{ id: "p", action: "create", posts: 1, published: 0 }], problems: ["path p: post x doesn't exist"] });
+    expect((await call({ batch: example, write: true })).status).toBe(400);
+    expect(forgetContent).not.toHaveBeenCalled();
+  });
 });

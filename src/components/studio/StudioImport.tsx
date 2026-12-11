@@ -54,7 +54,10 @@ export function StudioImport() {
     concepts: report.concepts.filter((c) => c.action === "create").length,
     paths: report.paths.length,
   };
-  const writes = counts ? counts.create + counts.update + counts.concepts + counts.paths : 0;
+  // taking over rows from before series existed is a write too, even when every post is skipped
+  // (a path taken over is already counted in counts.paths)
+  const joined = report ? report.joins.posts.length + report.joins.concepts.length : 0;
+  const writes = counts ? counts.create + counts.update + counts.concepts + counts.paths + joined : 0;
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-6">
@@ -117,6 +120,7 @@ export function StudioImport() {
               Import {counts!.create + counts!.update} draft{counts!.create + counts!.update === 1 ? "" : "s"}
               {counts!.concepts ? `, ${counts!.concepts} concept${counts!.concepts === 1 ? "" : "s"}` : ""}
               {counts!.paths ? `, ${counts!.paths} path${counts!.paths === 1 ? "" : "s"}` : ""}
+              {joined > 0 && counts!.create + counts!.update + counts!.concepts + counts!.paths === 0 ? ` (series “${report.series}” takes over ${joined})` : ""}
             </button>
           )}
         </div>

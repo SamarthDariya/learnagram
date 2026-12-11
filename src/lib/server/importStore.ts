@@ -76,7 +76,7 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
   const templateRows = await tx.select().from(postTemplates);
   const postRows = ids.length ? await tx.select().from(posts).where(inArray(posts.id, ids)).for("update") : [];
   const allPosts = await tx.select({ id: posts.id, status: posts.status, conceptId: posts.conceptId }).from(posts);
-  const pathRows = await tx.select({ id: paths.id, importSeries: paths.importSeries }).from(paths);
+  const pathRows = await tx.select({ id: paths.id, importSeries: paths.importSeries, postIds: paths.postIds }).from(paths);
   const publishedPosts = new Set([...allPosts.filter((r) => r.status === "published").map((r) => r.id), ...files.posts.filter((p) => p.status === "published").map((p) => p.id)]);
   const existingConcepts = new Set(conceptRows.map((r) => r.id));
   const savedConcept = new Map(conceptRows.map((r) => [r.id, r]));
@@ -92,7 +92,7 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
     conceptTopics: new Map([...files.concepts.map((c): [string, TopicId] => [c.id, c.topic]), ...conceptRows.map((r): [string, TopicId] => [r.id, r.topic as TopicId])]),
     postConcepts: new Map([...files.posts.map((p): [string, string] => [p.id, p.conceptId]), ...allPosts.map((r): [string, string] => [r.id, r.conceptId])]),
   });
-  const savedPaths = new Map(pathRows.map((r) => [r.id, r.importSeries]));
+  const savedPaths = new Map(pathRows.map((r) => [r.id, r]));
   const byId = new Map(postRows.map((r) => [r.id, r]));
   const problems = [...check.problems];
   const series = batch.series;
@@ -127,10 +127,20 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
     // made by an import or the Studio before series existed (content-file concepts have no studioCreatedAt and stay unowned)
     else if (saved && !saved.importSeries && saved.studioCreatedAt) joins.concepts.push(c.id);
   }
+  const knownPosts = new Set([...allPosts.map((r) => r.id), ...fileIds]);
   for (const p of batch.paths ?? []) {
-    const taken = clash("path", p.id, savedPaths.get(p.id) ?? null);
-    if (taken) problems.push(taken);
-    else if (savedPaths.has(p.id) && !savedPaths.get(p.id)) joins.paths.push(p.id);
+    const saved = savedPaths.get(p.id);
+    const taken = clash("path", p.id, saved?.importSeries ?? null);
+    if (taken) {
+      problems.push(taken);
+      continue; // another series' path: the problem says it all
+    }
+    if (saved && !saved.importSeries) joins.paths.push(p.id);
+    // a path is replaced whole: an older batch of the series would shrink it (posts that no longer exist don't count)
+    const listed = new Set(p.postIds);
+    const dropped = saved ? saved.postIds.filter((id) => !listed.has(id) && knownPosts.has(id)) : [];
+    if (dropped.length)
+      warnings.push(`path ${p.id} would lose ${dropped.length} of its posts (${dropped.slice(0, 5).join(", ")}${dropped.length > 5 ? ", …" : ""}): is this an older batch?`);
   }
   // linking a post to an existing concept is allowed, but another series' concept is worth a second look
   for (const p of batch.posts) {

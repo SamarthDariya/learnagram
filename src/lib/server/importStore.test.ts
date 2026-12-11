@@ -170,6 +170,13 @@ run("bulk import", () => {
       const again = await go({ concepts: [], posts: [], paths: [{ ...series, name: "Renamed", postIds: [a, b, c] }] });
       expect(again.paths).toEqual([{ id, name: "Renamed", action: "update", posts: 3, published: 1 }]);
       expect((await loadCatalog(getDb())).paths?.find((p) => p.id === id)).toMatchObject({ name: "Renamed", postIds: [a, b, c] });
+      // an older batch listing fewer posts: allowed, with a warning
+      expect((await go({ concepts: [], posts: [], paths: [{ ...series, postIds: [a] }] }, false)).warnings).toEqual([
+        `path ${id} would lose 2 of its posts (${b}, ${c}): is this an older batch?`,
+      ]);
+      // ids in the saved path that no longer exist aren't counted as lost
+      await getDb().update(paths).set({ postIds: [a, b, c, "gone-post"] }).where(eq(paths.id, id));
+      expect((await go({ concepts: [], posts: [], paths: [{ ...series, postIds: [a, b, c] }] }, false)).warnings).toEqual([]);
 
       // a code path's id can't be taken
       const code = seedCatalog().paths![0];
@@ -193,12 +200,14 @@ run("bulk import", () => {
     try {
       expect((await go({ concepts: [own], posts: [ownPost], paths: [ownPath] })).problems).toEqual([]);
       // another series reusing every kind of id: nothing is written
-      const other = await go({ series: `x-${tag}`, concepts: [own], posts: [{ ...ownPost, hook: "Hijacked?" }], paths: [{ ...ownPath, name: "Hijacked" }] });
+      const other = await go({ series: `x-${tag}`, concepts: [own], posts: [{ ...ownPost, hook: "Hijacked?" }], paths: [{ ...ownPath, name: "Hijacked", postIds: [a] }] });
       expect(other.problems).toEqual([
         `post ${ownPost.id}: this id is already used by series "${series}": pick another id`,
         `concept ${own.id}: this id is already used by series "${series}": pick another id`,
         `path ${ownPath.id}: this id is already used by series "${series}": pick another id`,
       ]);
+      // the clash is the whole story: no "would lose posts" warning on top
+      expect(other.warnings).toEqual([]);
       expect((await getStudioPost(getDb(), ownPost.id))?.post.hook).toBe("Why does this happen?");
       expect((await getDb().select().from(paths).where(eq(paths.id, ownPath.id)))[0]).toMatchObject({ name: "Owned path", importSeries: series });
       // the same series can still fix its own draft

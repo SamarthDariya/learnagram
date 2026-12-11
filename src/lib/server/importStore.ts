@@ -76,7 +76,7 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
   const templateRows = await tx.select().from(postTemplates);
   const postRows = ids.length ? await tx.select().from(posts).where(inArray(posts.id, ids)).for("update") : [];
   const allPosts = await tx.select({ id: posts.id, status: posts.status, conceptId: posts.conceptId }).from(posts);
-  const pathRows = await tx.select({ id: paths.id, importSeries: paths.importSeries }).from(paths);
+  const pathRows = await tx.select({ id: paths.id, importSeries: paths.importSeries, postIds: paths.postIds }).from(paths);
   const publishedPosts = new Set([...allPosts.filter((r) => r.status === "published").map((r) => r.id), ...files.posts.filter((p) => p.status === "published").map((p) => p.id)]);
   const existingConcepts = new Set(conceptRows.map((r) => r.id));
   const savedConcept = new Map(conceptRows.map((r) => [r.id, r]));
@@ -131,6 +131,11 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
     const taken = clash("path", p.id, savedPaths.get(p.id) ?? null);
     if (taken) problems.push(taken);
     else if (savedPaths.has(p.id) && !savedPaths.get(p.id)) joins.paths.push(p.id);
+    // a path is replaced whole: an older batch of the series would shrink it
+    const saved = pathRows.find((r) => r.id === p.id);
+    const dropped = saved ? saved.postIds.filter((id) => !p.postIds.includes(id)) : [];
+    if (dropped.length)
+      warnings.push(`path ${p.id} would lose ${dropped.length} of its ${saved!.postIds.length} posts (${dropped.slice(0, 5).join(", ")}${dropped.length > 5 ? ", …" : ""}): is this an older batch?`);
   }
   // linking a post to an existing concept is allowed, but another series' concept is worth a second look
   for (const p of batch.posts) {

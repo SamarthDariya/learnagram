@@ -170,6 +170,10 @@ run("bulk import", () => {
       const again = await go({ concepts: [], posts: [], paths: [{ ...series, name: "Renamed", postIds: [a, b, c] }] });
       expect(again.paths).toEqual([{ id, name: "Renamed", action: "update", posts: 3, published: 1 }]);
       expect((await loadCatalog(getDb())).paths?.find((p) => p.id === id)).toMatchObject({ name: "Renamed", postIds: [a, b, c] });
+      // an older batch listing fewer posts: allowed, with a warning
+      expect((await go({ concepts: [], posts: [], paths: [{ ...series, postIds: [a] }] }, false)).warnings).toEqual([
+        `path ${id} would lose 2 of its 3 posts (${b}, ${c}): is this an older batch?`,
+      ]);
 
       // a code path's id can't be taken
       const code = seedCatalog().paths![0];

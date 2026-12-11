@@ -210,10 +210,26 @@ run("bulk import", () => {
       await getDb().update(paths).set({ importSeries: null }).where(eq(paths.id, ownPath.id));
       const legacy = await go({ series: `x-${tag}`, concepts: [own], posts: [{ ...ownPost, hook: "Joined?" }], paths: [ownPath] });
       expect(legacy.problems).toEqual([]);
-      expect(legacy.posts[0]).toMatchObject({ action: "update", reason: `imported before batches named a series: joins "x-${tag}"` });
+      expect(legacy.posts[0]).toMatchObject({ action: "update" });
+      // every takeover is listed, so Check shows it before anything is written
+      expect(legacy.joins).toEqual({ posts: [ownPost.id], concepts: [own.id], paths: [ownPath.id] });
       expect((await getDb().select({ s: posts.importSeries }).from(posts).where(eq(posts.id, ownPost.id)))[0].s).toBe(`x-${tag}`);
       expect((await getDb().select({ s: concepts.importSeries }).from(concepts).where(eq(concepts.id, own.id)))[0].s).toBe(`x-${tag}`);
       expect((await getDb().select({ s: paths.importSeries }).from(paths).where(eq(paths.id, ownPath.id)))[0].s).toBe(`x-${tag}`);
+
+      // a published post from before series joins too, without its content changing
+      const pp = await getStudioPost(getDb(), ownPost.id);
+      expect((await publishPost(getDb(), pp!.post, pp!.updatedAt, adminId)).ok).toBe(true);
+      await getDb().update(posts).set({ importSeries: null }).where(eq(posts.id, ownPost.id));
+      const pub = await go({ series: `x-${tag}`, concepts: [], posts: [{ ...ownPost, hook: "Not applied?" }] });
+      expect(pub.posts[0]).toMatchObject({ action: "skip", reason: "already published: change it in the Studio" });
+      expect(pub.joins.posts).toEqual([ownPost.id]);
+      expect((await getDb().select({ s: posts.importSeries, hook: posts.hook }).from(posts).where(eq(posts.id, ownPost.id)))[0]).toEqual({ s: `x-${tag}`, hook: "Joined?" });
+
+      // a post of another series linked to this concept: allowed, with a warning
+      const linked = await go({ concepts: [], posts: [{ ...post(`lp-${tag}`), conceptId: own.id }] }, false);
+      expect(linked.problems).toEqual([]);
+      expect(linked.warnings).toEqual([`post lp-${tag} is about concept ${own.id} of series "x-${tag}": it shares that concept's progress and reviews`]);
     } finally {
       await getDb().delete(paths).where(eq(paths.id, ownPath.id));
       await deleteContent(getDb(), { posts: [ownPost.id], concepts: [own.id] });

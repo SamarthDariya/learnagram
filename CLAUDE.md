@@ -62,8 +62,9 @@ Read this file before changing architecture, adding dependencies or adding infra
   their import (publishing and unpublishing count as changes). Concepts are created when missing, never changed.
   - Every batch names its `series` (e.g. `ddia`; #65). Posts, concepts and paths remember the series that imported them
     (`import_series`), and a batch of another series can't update or reuse those ids: Check reports a problem instead.
-    Rows imported before series existed join the first series that imports them again. `content:check` flags an id
-    used by two series across the files it checks.
+    Rows imported before series existed (and Studio-made concepts) join the first series whose batch lists them, even a
+    skipped published post; Check lists every such takeover ("Joins series …") before anything is written. A post linked to
+    another series' concept is allowed, with a warning. `content:check` flags an id used by two series across the files it checks.
   - A batch can also carry `paths` (id, name, topic, description, ordered `postIds`): saved in the `paths` table,
     replaced whole on the next import, listed in Explore after the code's paths (`src/content/topics.ts`) with only their
     published posts. An import can't take a code path's id. Paths are served at once (the import forgets the content cache).

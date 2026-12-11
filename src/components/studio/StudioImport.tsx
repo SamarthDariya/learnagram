@@ -144,6 +144,29 @@ export function StudioImport() {
             {counts.paths ? `, ${counts.paths} path${counts.paths === 1 ? "" : "s"}` : ""}.
             {done && " They're drafts: review and publish them from the posts list."}
           </p>
+          {report.joins.posts.length + report.joins.concepts.length + report.joins.paths.length > 0 && (
+            <div className="mt-3 rounded-xl border border-line bg-surface p-3 text-xs text-muted">
+              <p className="font-semibold text-fg">
+                {done ? "Joined" : "Joins"} series “{report.series}”: imported before batches named a series. Make sure they really belong to it.
+              </p>
+              <ul className="mt-1 list-disc pl-5">
+                {(["posts", "concepts", "paths"] as const)
+                  .filter((k) => report.joins[k].length)
+                  .map((k) => (
+                    <li key={k}>
+                      {k}: <span className="font-mono">{report.joins[k].join(", ")}</span>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
+          {report.warnings.length > 0 && (
+            <ul className="mt-3 list-disc rounded-xl border border-line bg-surface p-3 pl-8 text-xs text-muted">
+              {report.warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          )}
           {report.concepts.some((c) => c.differs) && (
             <div className="mt-3 rounded-xl border border-line bg-surface p-3 text-xs text-muted">
               <p className="font-semibold text-fg">Concepts that already exist are left as they are. These differ from the batch:</p>

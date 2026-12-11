@@ -40,6 +40,9 @@ export interface ImportReport {
   /** the batch's series (#65) */
   series: string;
   problems: string[];
+  /** rows imported before series existed that this import takes over */
+  joins: { posts: string[]; concepts: string[]; paths: string[] };
+  warnings: string[];
   posts: { id: string; action: "create" | "update" | "skip"; reason?: string; notReady: string[] }[];
   concepts: { id: string; action: "create" | "exists"; differs?: string[] }[];
   /** `published`: how many of the path's posts are published now */

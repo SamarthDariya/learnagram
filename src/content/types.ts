@@ -4,6 +4,7 @@ export type TrackId = "se" | "jee";
 export type TopicId =
   // software engineering
   | "fundamentals"
+  | "dsa"
   | "backend"
   | "databases"
   | "system-design"

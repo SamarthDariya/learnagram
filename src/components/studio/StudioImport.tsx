@@ -55,7 +55,8 @@ export function StudioImport() {
     paths: report.paths.length,
   };
   // taking over rows from before series existed is a write too, even when every post is skipped
-  const joined = report ? report.joins.posts.length + report.joins.concepts.length + report.joins.paths.length : 0;
+  // (a path taken over is already counted in counts.paths)
+  const joined = report ? report.joins.posts.length + report.joins.concepts.length : 0;
   const writes = counts ? counts.create + counts.update + counts.concepts + counts.paths + joined : 0;
 
   return (

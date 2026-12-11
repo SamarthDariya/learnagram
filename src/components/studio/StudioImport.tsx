@@ -65,7 +65,7 @@ export function StudioImport() {
         <h1 className="w-full text-2xl font-bold">Import a batch</h1>
       </div>
       <p className="mt-2 text-sm text-muted">
-        A JSON file with <code>concepts</code> and <code>posts</code> (the same fields as the editor). Every post becomes a <strong>draft</strong>; you review and publish them
+        A JSON file with a <code>series</code> name, <code>concepts</code> and <code>posts</code> (the same fields as the editor). A batch can only update what its own series imported. Every post becomes a <strong>draft</strong>; you review and publish them
         from the posts list. Importing a fixed batch again updates its drafts, unless they were published or changed here since (tick the box below to replace changed drafts too).
       </p>
 
@@ -137,12 +137,36 @@ export function StudioImport() {
       {report && counts && (
         <section className="mt-4" aria-live="polite">
           <p className={`text-sm ${done ? "text-good" : ""}`}>
+            <span className="text-muted">Series “{report.series}”. </span>
             {done ? "Imported: " : "Ready to import: "}
             {counts.create} new, {counts.update} updated, {counts.skip} skipped
             {counts.concepts ? `, ${counts.concepts} new concept${counts.concepts === 1 ? "" : "s"}` : ""}
             {counts.paths ? `, ${counts.paths} path${counts.paths === 1 ? "" : "s"}` : ""}.
             {done && " They're drafts: review and publish them from the posts list."}
           </p>
+          {report.joins.posts.length + report.joins.concepts.length + report.joins.paths.length > 0 && (
+            <div className="mt-3 rounded-xl border border-line bg-surface p-3 text-xs text-muted">
+              <p className="font-semibold text-fg">
+                {done ? "Joined" : "Joins"} series “{report.series}”: imported before batches named a series. Make sure they really belong to it.
+              </p>
+              <ul className="mt-1 list-disc pl-5">
+                {(["posts", "concepts", "paths"] as const)
+                  .filter((k) => report.joins[k].length)
+                  .map((k) => (
+                    <li key={k}>
+                      {k}: <span className="font-mono">{report.joins[k].join(", ")}</span>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
+          {report.warnings.length > 0 && (
+            <ul className="mt-3 list-disc rounded-xl border border-line bg-surface p-3 pl-8 text-xs text-muted">
+              {report.warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          )}
           {report.concepts.some((c) => c.differs) && (
             <div className="mt-3 rounded-xl border border-line bg-surface p-3 text-xs text-muted">
               <p className="font-semibold text-fg">Concepts that already exist are left as they are. These differ from the batch:</p>

@@ -28,9 +28,14 @@ export const MAX_PATH_POSTS = 300;
 
 /** Ids that would clash with Studio pages (/studio/new, /studio/import). */
 export const RESERVED_IDS = new Set(["new", "import"]);
-export const POST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** Post, concept and path ids: lowercase letters, digits and dashes, at most 64 characters. */
+export const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** A batch's series name (#65): short, since it's shown next to every clash. Lowercase letters, digits and dashes, at most 40. */
+export const SERIES_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 export interface Batch {
+  /** which series the batch belongs to (e.g. "ddia"); its ids can't clash with another series' (#65) */
+  series: string;
   concepts: Concept[];
   posts: PostDraft[];
   paths?: PathCard[];
@@ -49,6 +54,8 @@ export function parseBatch(raw: unknown, topics: readonly string[]): BatchResult
     if (v.length > max) return problems.push(`a batch can have at most ${max} ${name}`), [];
     return v;
   };
+  const series = typeof r.series === "string" ? r.series : "";
+  if (!SERIES_PATTERN.test(series)) problems.push('series must name the series the batch belongs to: lowercase letters, digits and dashes, at most 40 characters (e.g. "ddia")');
   const rawConcepts = list(r.concepts, "concepts", MAX_BATCH_CONCEPTS);
   const rawPosts = list(r.posts, "posts", MAX_BATCH_POSTS);
   const rawPaths = list(r.paths, "paths", MAX_BATCH_PATHS);
@@ -68,7 +75,7 @@ export function parseBatch(raw: unknown, topics: readonly string[]): BatchResult
   rawPosts.forEach((x, i) => {
     const d = parsePostDraft(x);
     if (!d.ok) return problems.push(...d.problems.map((p) => `${name(x, i, "post")}: ${p}`));
-    if (!POST_ID.test(d.value.id)) problems.push(`${name(x, i, "post")}: id must be lowercase letters, digits and dashes`);
+    if (!ID_PATTERN.test(d.value.id)) problems.push(`${name(x, i, "post")}: id must be lowercase letters, digits and dashes`);
     else if (RESERVED_IDS.has(d.value.id)) problems.push(`${name(x, i, "post")}: "${d.value.id}" can't be used as an id`);
     posts.push(d.value);
   });
@@ -83,7 +90,7 @@ export function parseBatch(raw: unknown, topics: readonly string[]): BatchResult
   for (const id of dupes(posts.map((p) => p.id))) problems.push(`post id "${id}" appears more than once`);
   for (const id of dupes(concepts.map((c) => c.id))) problems.push(`concept id "${id}" appears more than once`);
   for (const id of dupes(paths.map((p) => p.id))) problems.push(`path id "${id}" appears more than once`);
-  return problems.length ? { ok: false, problems } : { ok: true, value: { concepts, posts, paths } };
+  return problems.length ? { ok: false, problems } : { ok: true, value: { series, concepts, posts, paths } };
 }
 
 /** One path's shape, or what's wrong with it. */
@@ -91,13 +98,13 @@ function parsePath(x: unknown, topics: readonly string[]): PathCard | string {
   if (!x || typeof x !== "object" || Array.isArray(x)) return "a path is an object";
   const r = x as Record<string, unknown>;
   const str = (v: unknown, max: number) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
-  if (typeof r.id !== "string" || !POST_ID.test(r.id)) return "id must be lowercase letters, digits and dashes";
+  if (typeof r.id !== "string" || !ID_PATTERN.test(r.id)) return "id must be lowercase letters, digits and dashes";
   if (!str(r.name, 60)) return "name must be 1–60 characters";
   if (!str(r.description, 200)) return "description must be 1–200 characters";
   if (typeof r.topic !== "string" || !topics.includes(r.topic)) return `unknown topic "${String(r.topic)}"`;
   if (!Array.isArray(r.postIds) || !r.postIds.length) return "postIds must be a list of post ids";
   if (r.postIds.length > MAX_PATH_POSTS) return `a path can have at most ${MAX_PATH_POSTS} posts`;
-  if (!r.postIds.every((id): id is string => typeof id === "string" && POST_ID.test(id))) return "postIds must be post ids";
+  if (!r.postIds.every((id): id is string => typeof id === "string" && ID_PATTERN.test(id))) return "postIds must be post ids";
   if (new Set(r.postIds).size !== r.postIds.length) return "postIds lists a post more than once";
   return { id: r.id, name: r.name as string, topic: r.topic as TopicId, description: r.description as string, postIds: r.postIds };
 }

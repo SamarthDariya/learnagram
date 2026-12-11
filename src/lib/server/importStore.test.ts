@@ -28,8 +28,10 @@ run("bulk import", () => {
     blocks: [{ type: "summary" as const, label: "How it works" }, { type: "code" as const, label: "Example", language: "text", code: "1 + 1 = 2" }, { type: "takeaway" as const }],
   });
   const [a, b, c] = [`ia-${tag}`, `ib-${tag}`, `ic-${tag}`];
-  const batch = (hook?: string): Batch => ({ concepts: [concept], posts: [post(a, hook), post(b, hook), post(c, hook)] });
-  const go = (x: Batch, write = true) => importBatch(getDb(), x, { write, creatorId: OFFICIAL_CREATOR_ID });
+  const series = `s-${tag}`;
+  const batch = (hook?: string): Batch => ({ series, concepts: [concept], posts: [post(a, hook), post(b, hook), post(c, hook)] });
+  // the batch's series defaults to this test's own
+  const go = (x: Omit<Batch, "series"> & { series?: string }, write = true) => importBatch(getDb(), { series, ...x }, { write, creatorId: OFFICIAL_CREATOR_ID });
 
   beforeAll(async () => {
     await seedContent(getDb(), { ...seedCatalog(), concepts: [], posts: [] });
@@ -134,7 +136,7 @@ run("bulk import", () => {
   it("refuses to create a concept whose id a content file uses (before the seed adds it)", async () => {
     const fileConcept = { id: `fc-${tag}`, title: "From a content file", topic: "backend" as const };
     const files = { ...seedCatalog(), concepts: [...seedCatalog().concepts, fileConcept] };
-    const r = await importBatch(getDb(), { concepts: [{ ...fileConcept, title: "Imported" }], posts: [] }, { write: true, creatorId: OFFICIAL_CREATOR_ID, files });
+    const r = await importBatch(getDb(), { series, concepts: [{ ...fileConcept, title: "Imported" }], posts: [] }, { write: true, creatorId: OFFICIAL_CREATOR_ID, files });
     expect(r.problems).toEqual([`concept ${fileConcept.id}: this id belongs to a content file`]);
     expect(await getDb().select().from(concepts).where(eq(concepts.id, fileConcept.id))).toEqual([]);
   });
@@ -182,6 +184,56 @@ run("bulk import", () => {
     const both = await Promise.all([go({ concepts: [], posts: [post(id)] }), go({ concepts: [], posts: [post(id)] })]);
     expect(both.map((r) => r.posts[0].action).sort()).toEqual(["create", "update"]);
     await deleteContent(getDb(), { posts: [id] });
+  });
+
+  it("refuses ids that another series imported, and lets rows from before series join", async () => {
+    const own = { id: `own-${tag}`, title: "Owned", topic: "backend" as const };
+    const ownPost = { ...post(`op-${tag}`), conceptId: own.id };
+    const ownPath = { id: `opath-${tag}`, name: "Owned path", topic: "backend" as const, description: "Owned by the first series", postIds: [ownPost.id] };
+    try {
+      expect((await go({ concepts: [own], posts: [ownPost], paths: [ownPath] })).problems).toEqual([]);
+      // another series reusing every kind of id: nothing is written
+      const other = await go({ series: `x-${tag}`, concepts: [own], posts: [{ ...ownPost, hook: "Hijacked?" }], paths: [{ ...ownPath, name: "Hijacked" }] });
+      expect(other.problems).toEqual([
+        `post ${ownPost.id}: this id is already used by series "${series}": pick another id`,
+        `concept ${own.id}: this id is already used by series "${series}": pick another id`,
+        `path ${ownPath.id}: this id is already used by series "${series}": pick another id`,
+      ]);
+      expect((await getStudioPost(getDb(), ownPost.id))?.post.hook).toBe("Why does this happen?");
+      expect((await getDb().select().from(paths).where(eq(paths.id, ownPath.id)))[0]).toMatchObject({ name: "Owned path", importSeries: series });
+      // the same series can still fix its own draft
+      expect((await go({ concepts: [own], posts: [{ ...ownPost, hook: "Fixed by its own series?" }] })).posts[0]).toMatchObject({ action: "update" });
+
+      // rows imported before series existed: the next series to import them takes them over
+      await getDb().update(posts).set({ importSeries: null }).where(eq(posts.id, ownPost.id));
+      await getDb().update(concepts).set({ importSeries: null }).where(eq(concepts.id, own.id));
+      await getDb().update(paths).set({ importSeries: null }).where(eq(paths.id, ownPath.id));
+      const legacy = await go({ series: `x-${tag}`, concepts: [own], posts: [{ ...ownPost, hook: "Joined?" }], paths: [ownPath] });
+      expect(legacy.problems).toEqual([]);
+      expect(legacy.posts[0]).toMatchObject({ action: "update" });
+      // every takeover is listed, so Check shows it before anything is written
+      expect(legacy.joins).toEqual({ posts: [ownPost.id], concepts: [own.id], paths: [ownPath.id] });
+      expect((await getDb().select({ s: posts.importSeries }).from(posts).where(eq(posts.id, ownPost.id)))[0].s).toBe(`x-${tag}`);
+      expect((await getDb().select({ s: concepts.importSeries }).from(concepts).where(eq(concepts.id, own.id)))[0].s).toBe(`x-${tag}`);
+      expect((await getDb().select({ s: paths.importSeries }).from(paths).where(eq(paths.id, ownPath.id)))[0].s).toBe(`x-${tag}`);
+
+      // a published post from before series joins too, without its content changing
+      const pp = await getStudioPost(getDb(), ownPost.id);
+      expect((await publishPost(getDb(), pp!.post, pp!.updatedAt, adminId)).ok).toBe(true);
+      await getDb().update(posts).set({ importSeries: null }).where(eq(posts.id, ownPost.id));
+      const pub = await go({ series: `x-${tag}`, concepts: [], posts: [{ ...ownPost, hook: "Not applied?" }] });
+      expect(pub.posts[0]).toMatchObject({ action: "skip", reason: "already published: change it in the Studio" });
+      expect(pub.joins.posts).toEqual([ownPost.id]);
+      expect((await getDb().select({ s: posts.importSeries, hook: posts.hook }).from(posts).where(eq(posts.id, ownPost.id)))[0]).toEqual({ s: `x-${tag}`, hook: "Joined?" });
+
+      // a post of another series linked to this concept: allowed, with a warning
+      const linked = await go({ concepts: [], posts: [{ ...post(`lp-${tag}`), conceptId: own.id }] }, false);
+      expect(linked.problems).toEqual([]);
+      expect(linked.warnings).toEqual([`post lp-${tag} is about concept ${own.id} of series "x-${tag}": it shares that concept's progress and reviews`]);
+    } finally {
+      await getDb().delete(paths).where(eq(paths.id, ownPath.id));
+      await deleteContent(getDb(), { posts: [ownPost.id], concepts: [own.id] });
+    }
   });
 
   it("imports nothing when anything is wrong", async () => {

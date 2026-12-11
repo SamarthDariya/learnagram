@@ -1,4 +1,5 @@
 {
+  "series": "examples",
   "concepts": [
     {
       "id": "bug-var-closure-loop",

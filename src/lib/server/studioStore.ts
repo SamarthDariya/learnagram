@@ -5,7 +5,7 @@ import { postProblems } from "@/content/postRules";
 import type { Concept, Post, PostStatus, PostTemplate, TopicId } from "@/content/types";
 import type { DB } from "@/db";
 import { concepts, events, posts, postTemplates, postVersions, users } from "@/db/schema";
-import { POST_ID, RESERVED_IDS } from "@/content/importBatch";
+import { ID_PATTERN, RESERVED_IDS } from "@/content/importBatch";
 
 /**
  * What the Creator Studio reads and writes (#25). Rules:
@@ -146,7 +146,7 @@ async function refsProblems(db: Pick<DB, "select">, d: PostDraft): Promise<strin
 
 /** A new draft. The id is chosen once, here, and never changes. */
 export async function createDraft(db: DB, d: PostDraft, creatorId: string): Promise<StudioResult<{ updatedAt: string }>> {
-  if (!POST_ID.test(d.id)) return fail(400, "bad_id", ["id must be lowercase letters, digits and dashes"]);
+  if (!ID_PATTERN.test(d.id)) return fail(400, "bad_id", ["id must be lowercase letters, digits and dashes"]);
   if (RESERVED_IDS.has(d.id)) return fail(400, "bad_id", [`"${d.id}" can't be used as an id`]);
   const refs = await refsProblems(db, d);
   if (refs.length) return fail(400, "bad_refs", refs);

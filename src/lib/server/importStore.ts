@@ -51,7 +51,12 @@ function decide(row: { status: PostStatus; importedAt: Date | null; studioEdited
   if (!row.importedAt) return { skip: "a post with this id already exists and wasn't imported" };
   if (row.status === "published") return { skip: "already published: change it in the Studio" };
   // publishing and unpublishing count as Studio changes too
-  if (row.studioEditedAt && row.studioEditedAt > row.importedAt) return replaceEdited ? { note: "replaces the changes made in the Studio" } : { skip: EDITED };
+  if (row.studioEditedAt && row.studioEditedAt > row.importedAt) {
+    if (!replaceEdited) return { skip: EDITED };
+    // "replace edited" is for drafts only: a post in review or rejected keeps its edits
+    if (row.status !== "draft") return { skip: `${row.status === "in_review" ? "in review" : "rejected"} and ${EDITED}: move it back to draft to replace it` };
+    return { note: "replaces the changes made in the Studio" };
+  }
   return {};
 }
 

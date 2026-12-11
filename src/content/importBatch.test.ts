@@ -8,9 +8,12 @@ const topics = TOPICS.map((t) => t.id);
 const example = JSON.parse(readFileSync("content-drafts/example-batch.json", "utf8"));
 const existing = { concepts: new Set(CONCEPTS.map((c) => c.id)), templates: new Map(TEMPLATES.map((t) => [t.id, t])) };
 
+// the tests below build batches inline; they all belong to one series unless they say otherwise
+const parse = (raw: unknown, t: readonly string[]) => parseBatch(raw && typeof raw === "object" && !Array.isArray(raw) ? { series: "tests", ...raw } : raw, t);
+
 describe("bulk import batches", () => {
   it("accepts the example batch, ready to publish", () => {
-    const b = parseBatch(example, topics);
+    const b = parse(example, topics);
     expect(b.ok).toBe(true);
     if (!b.ok) return;
     const c = checkBatch(b.value, existing);
@@ -18,8 +21,15 @@ describe("bulk import batches", () => {
     expect([...c.notReady]).toEqual([]);
   });
 
+  it("needs a series name", () => {
+    const noSeries = { ...example, series: undefined };
+    const msg = 'series must name the series the batch belongs to, in lowercase letters, digits and dashes (e.g. "ddia")';
+    for (const raw of [noSeries, { ...example, series: "DDIA day 1" }, { ...example, series: 5 }]) expect(parseBatch(raw, topics)).toEqual({ ok: false, problems: [msg] });
+    expect(parseBatch(example, topics)).toMatchObject({ ok: true, value: { series: "examples" } });
+  });
+
   it("names each problem by its place in the file", () => {
-    const b = parseBatch({ posts: [example.posts[0], { ...example.posts[0], id: "Bad Id", hook: 5 }] }, topics);
+    const b = parse({ posts: [example.posts[0], { ...example.posts[0], id: "Bad Id", hook: 5 }] }, topics);
     expect(b.ok).toBe(false);
     if (!b.ok) expect(b.problems).toEqual(["post 2 (Bad Id): hook must be text"]);
   });
@@ -27,7 +37,7 @@ describe("bulk import batches", () => {
   it("refuses bad ids, reserved ids, duplicates, empty and oversized batches", () => {
     const post = example.posts[0];
     const problems = (raw: unknown) => {
-      const b = parseBatch(raw, topics);
+      const b = parse(raw, topics);
       return b.ok ? [] : b.problems;
     };
     expect(problems({ posts: [{ ...post, id: "Bad Id" }] })).toEqual(["post 1 (Bad Id): id must be lowercase letters, digits and dashes"]);
@@ -40,7 +50,7 @@ describe("bulk import batches", () => {
 
   it("stops on unknown concepts, formats and links, but lets unfinished posts in as drafts", () => {
     const post = example.posts[0];
-    const b = parseBatch(
+    const b = parse(
       {
         concepts: [{ id: "new-one", title: "New", topic: "backend", related: ["nowhere"] }],
         posts: [
@@ -65,7 +75,7 @@ describe("bulk import batches", () => {
   it("takes paths: ordered post ids from the batch or already saved, never a code path's id", () => {
     const post = example.posts[0];
     const path = { id: "my-series", name: "My series", topic: "system-design", description: "Read in order", postIds: [post.id, "saved-post"] };
-    const parsed = parseBatch({ concepts: example.concepts, posts: [post], paths: [path] }, topics);
+    const parsed = parse({ concepts: example.concepts, posts: [post], paths: [path] }, topics);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.value.paths).toEqual([path]);
@@ -83,13 +93,13 @@ describe("bulk import batches", () => {
     expect(checkBatch(parsed.value, sameTrack).problems).toEqual([]);
 
     const problems = (p: object) => {
-      const b = parseBatch({ paths: [{ ...path, ...p }] }, topics);
+      const b = parse({ paths: [{ ...path, ...p }] }, topics);
       return b.ok ? [] : b.problems;
     };
     expect(problems({ topic: "maths" })).toEqual(['path 1 (my-series): unknown topic "maths"']);
     expect(problems({ postIds: [] })).toEqual(["path 1 (my-series): postIds must be a list of post ids"]);
     expect(problems({ postIds: ["a", "a"] })).toEqual(["path 1 (my-series): postIds lists a post more than once"]);
     expect(problems({ name: "" })).toEqual(["path 1 (my-series): name must be 1–60 characters"]);
-    expect(parseBatch({ paths: [path, path] }, topics)).toEqual({ ok: false, problems: ['path id "my-series" appears more than once'] });
+    expect(parse({ paths: [path, path] }, topics)).toEqual({ ok: false, problems: ['path id "my-series" appears more than once'] });
   });
 });

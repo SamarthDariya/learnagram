@@ -65,7 +65,7 @@ export function StudioImport() {
         <h1 className="w-full text-2xl font-bold">Import a batch</h1>
       </div>
       <p className="mt-2 text-sm text-muted">
-        A JSON file with <code>concepts</code> and <code>posts</code> (the same fields as the editor). Every post becomes a <strong>draft</strong>; you review and publish them
+        A JSON file with a <code>series</code> name, <code>concepts</code> and <code>posts</code> (the same fields as the editor). A batch can only update what its own series imported. Every post becomes a <strong>draft</strong>; you review and publish them
         from the posts list. Importing a fixed batch again updates its drafts, unless they were published or changed here since (tick the box below to replace changed drafts too).
       </p>
 
@@ -137,6 +137,7 @@ export function StudioImport() {
       {report && counts && (
         <section className="mt-4" aria-live="polite">
           <p className={`text-sm ${done ? "text-good" : ""}`}>
+            <span className="text-muted">Series “{report.series}”. </span>
             {done ? "Imported: " : "Ready to import: "}
             {counts.create} new, {counts.update} updated, {counts.skip} skipped
             {counts.concepts ? `, ${counts.concepts} new concept${counts.concepts === 1 ? "" : "s"}` : ""}

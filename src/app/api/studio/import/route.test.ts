@@ -17,7 +17,7 @@ vi.mock("@/db", () => ({ getDb: () => ({}) }));
 const { POST } = await import("./route");
 const example = JSON.parse(readFileSync("content-drafts/example-batch.json", "utf8"));
 const call = (body: unknown) => POST(new Request("https://app.test/api/studio/import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
-const report = { concepts: [], posts: [], paths: [], problems: [] };
+const report = { series: "examples", concepts: [], posts: [], paths: [], problems: [] };
 
 describe("POST /api/studio/import", () => {
   beforeEach(() => {

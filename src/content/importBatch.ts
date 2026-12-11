@@ -31,6 +31,8 @@ export const RESERVED_IDS = new Set(["new", "import"]);
 export const POST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export interface Batch {
+  /** which series the batch belongs to (e.g. "ddia"); its ids can't clash with another series' (#65) */
+  series: string;
   concepts: Concept[];
   posts: PostDraft[];
   paths?: PathCard[];
@@ -49,6 +51,8 @@ export function parseBatch(raw: unknown, topics: readonly string[]): BatchResult
     if (v.length > max) return problems.push(`a batch can have at most ${max} ${name}`), [];
     return v;
   };
+  const series = typeof r.series === "string" ? r.series : "";
+  if (!POST_ID.test(series)) problems.push('series must name the series the batch belongs to, in lowercase letters, digits and dashes (e.g. "ddia")');
   const rawConcepts = list(r.concepts, "concepts", MAX_BATCH_CONCEPTS);
   const rawPosts = list(r.posts, "posts", MAX_BATCH_POSTS);
   const rawPaths = list(r.paths, "paths", MAX_BATCH_PATHS);
@@ -83,7 +87,7 @@ export function parseBatch(raw: unknown, topics: readonly string[]): BatchResult
   for (const id of dupes(posts.map((p) => p.id))) problems.push(`post id "${id}" appears more than once`);
   for (const id of dupes(concepts.map((c) => c.id))) problems.push(`concept id "${id}" appears more than once`);
   for (const id of dupes(paths.map((p) => p.id))) problems.push(`path id "${id}" appears more than once`);
-  return problems.length ? { ok: false, problems } : { ok: true, value: { concepts, posts, paths } };
+  return problems.length ? { ok: false, problems } : { ok: true, value: { series, concepts, posts, paths } };
 }
 
 /** One path's shape, or what's wrong with it. */

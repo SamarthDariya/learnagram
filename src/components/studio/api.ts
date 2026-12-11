@@ -37,6 +37,8 @@ export interface ListItem {
 export type BulkPublishResult = { id: string; ok: true; version: number } | { id: string; ok: false; problems: string[] };
 
 export interface ImportReport {
+  /** the batch's series (#65) */
+  series: string;
   problems: string[];
   posts: { id: string; action: "create" | "update" | "skip"; reason?: string; notReady: string[] }[];
   concepts: { id: string; action: "create" | "exists"; differs?: string[] }[];

@@ -4,6 +4,7 @@
  * Same rules as the Studio's Import page, against the concepts and formats in the content files.
  * Concepts made only in the Studio aren't known here: add them to the batch, or use Check in the
  * Studio. Exits non-zero if any batch can't be imported.
+ * Across the files checked together, an id used by two different series is a clash (#65).
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -27,6 +28,8 @@ const files = args.flatMap((a) =>
 if (!files.length) console.log("No batches to check.");
 const seed = seedCatalog();
 let failed = false;
+/** "post:id" → the series and file that used it first */
+const owners = new Map<string, { series: string; file: string }>();
 for (const file of files) {
   let raw: unknown;
   try {
@@ -48,6 +51,17 @@ for (const file of files) {
     postConcepts: new Map(seed.posts.map((p) => [p.id, p.conceptId])),
   });
   const problems = [...check.problems, ...batch.value.posts.filter((p) => fileIds.has(p.id)).map((p) => `post ${p.id}: this id belongs to a content file`)];
+  const { series } = batch.value;
+  const used: [string, string][] = [
+    ...batch.value.posts.map((p): [string, string] => ["post", p.id]),
+    ...batch.value.concepts.map((c): [string, string] => ["concept", c.id]),
+    ...(batch.value.paths ?? []).map((p): [string, string] => ["path", p.id]),
+  ];
+  for (const [kind, id] of used) {
+    const first = owners.get(`${kind}:${id}`);
+    if (!first) owners.set(`${kind}:${id}`, { series, file });
+    else if (first.series !== series) problems.push(`${kind} ${id}: already used by series "${first.series}" in ${first.file}`);
+  }
   if (problems.length) {
     console.error(`✗ ${file}: can't be imported\n${problems.map((p) => `  - ${p}`).join("\n")}`);
     failed = true;

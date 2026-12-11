@@ -222,6 +222,8 @@ export const concepts = pgTable("concepts", {
   related: text("related").array().notNull().default([]),
   /** set when made in the Studio: the content files never replace it (a file concept with the same id is a clash) */
   studioCreatedAt: timestamp("studio_created_at", { mode: "date", withTimezone: true }),
+  /** the import series that created it (#65); only that series' batches may list it again */
+  importSeries: text("import_series"),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 });
@@ -256,6 +258,8 @@ export const posts = pgTable(
     studioEditedAt: timestamp("studio_edited_at", { mode: "date", withTimezone: true }),
     /** set by bulk import (#26); a later import updates the draft only if nobody edited it in the Studio since */
     importedAt: timestamp("imported_at", { mode: "date", withTimezone: true }),
+    /** the import series that owns it (#65): another series' batch can't update it */
+    importSeries: text("import_series"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     publishedAt: timestamp("published_at", { mode: "date", withTimezone: true }),
@@ -293,6 +297,8 @@ export const paths = pgTable("paths", {
   topic: text("topic").notNull(),
   description: text("description").notNull(),
   postIds: text("post_ids").array().notNull().default([]),
+  /** the import series that owns it (#65): another series' batch can't replace it */
+  importSeries: text("import_series"),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 });

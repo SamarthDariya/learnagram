@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { checkBatch, type Batch } from "@/content/importBatch";
 import type { PostDraft } from "@/content/parsePost";
 import type { PostStatus, TopicId } from "@/content/types";
@@ -16,6 +16,9 @@ import type { Catalog } from "./contentStore";
  * replaced too (published posts never are).
  * Concepts in the batch are created when missing (never with a content file's id); an existing
  * concept is left as it is. A status change in the Studio (e.g. reject) isn't an edit here.
+ * Every batch names its series (#65). Posts, concepts and paths remember the series that imported
+ * them, and a batch of another series can't update or reuse them: a clash is a problem, not an
+ * update. Rows imported before series existed join the first series that imports them again.
  */
 
 export type PostAction = { id: string; action: "create" | "update" | "skip"; reason?: string; notReady: string[] };
@@ -24,6 +27,8 @@ export type ConceptAction = { id: string; action: "create" | "exists"; differs?:
 /** `published`: how many of its posts are published now (the rest show up once published) */
 export type PathAction = { id: string; name: string; action: "create" | "update"; posts: number; published: number };
 export interface ImportReport {
+  /** the batch's series: its posts, concepts and paths belong to it */
+  series: string;
   problems: string[];
   posts: PostAction[];
   concepts: ConceptAction[];
@@ -67,7 +72,7 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
     tx.select().from(postTemplates),
     ids.length ? tx.select().from(posts).where(inArray(posts.id, ids)).for("update") : Promise.resolve([]),
     tx.select({ id: posts.id, status: posts.status, conceptId: posts.conceptId }).from(posts),
-    tx.select({ id: paths.id }).from(paths),
+    tx.select({ id: paths.id, importSeries: paths.importSeries }).from(paths),
   ]);
   const publishedPosts = new Set([...allPosts.filter((r) => r.status === "published").map((r) => r.id), ...files.posts.filter((p) => p.status === "published").map((p) => p.id)]);
   const existingConcepts = new Set(conceptRows.map((r) => r.id));
@@ -84,22 +89,41 @@ async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean
     conceptTopics: new Map([...files.concepts.map((c): [string, TopicId] => [c.id, c.topic]), ...conceptRows.map((r): [string, TopicId] => [r.id, r.topic as TopicId])]),
     postConcepts: new Map([...files.posts.map((p): [string, string] => [p.id, p.conceptId]), ...allPosts.map((r): [string, string] => [r.id, r.conceptId])]),
   });
-  const savedPaths = new Set(pathRows.map((r) => r.id));
+  const savedPaths = new Map(pathRows.map((r) => [r.id, r.importSeries]));
   const byId = new Map(postRows.map((r) => [r.id, r]));
   const problems = [...check.problems];
+  const series = batch.series;
+  const clash = (kind: string, id: string, other: string | null) =>
+    other && other !== series ? `${kind} ${id}: this id is already used by series "${other}": pick another id` : null;
+  const JOINS = `imported before batches named a series: joins "${series}"`;
   const postActions: PostAction[] = batch.posts.map((p) => {
     const notReady = check.notReady.get(p.id) ?? [];
     if (fileIds.has(p.id) && !byId.has(p.id)) problems.push(`post ${p.id}: this id belongs to a content file`);
     const row = byId.get(p.id);
     if (!row) return { id: p.id, action: "create", notReady };
+    const taken = row.importedAt ? clash("post", p.id, row.importSeries) : null;
+    if (taken) {
+      problems.push(taken);
+      return { id: p.id, action: "skip", reason: `belongs to series "${row.importSeries}"`, notReady };
+    }
     const d = decide(row, replaceEdited);
     if (d.skip) return { id: p.id, action: "skip", reason: d.skip, notReady };
-    return d.note ? { id: p.id, action: "update", reason: d.note, notReady } : { id: p.id, action: "update", notReady };
+    const note = d.note ?? (row.importSeries ? undefined : JOINS);
+    return note ? { id: p.id, action: "update", reason: note, notReady } : { id: p.id, action: "update", notReady };
   });
   // a content file's concept that the seed hasn't added yet: creating it here would make it a
   // Studio concept, and the next seed would stop on the clash
   for (const c of batch.concepts) if (fileConcepts.has(c.id) && !existingConcepts.has(c.id)) problems.push(`concept ${c.id}: this id belongs to a content file`);
+  for (const c of batch.concepts) {
+    const taken = clash("concept", c.id, savedConcept.get(c.id)?.importSeries ?? null);
+    if (taken) problems.push(taken);
+  }
+  for (const p of batch.paths ?? []) {
+    const taken = clash("path", p.id, savedPaths.get(p.id) ?? null);
+    if (taken) problems.push(taken);
+  }
   return {
+    series,
     problems,
     posts: postActions,
     paths: (batch.paths ?? []).map((p): PathAction => ({
@@ -147,19 +171,26 @@ export async function importBatch(db: DB, batch: Batch, opts: { write: boolean; 
     const newConcepts = batch.concepts.filter((c) => report.concepts.some((a) => a.id === c.id && a.action === "create"));
     if (newConcepts.length)
       await tx.insert(concepts).values(
-        newConcepts.map((c) => ({ id: c.id, title: c.title, topic: c.topic, related: c.related ?? [], prerequisites: c.prerequisites ?? [], studioCreatedAt: now })),
+        newConcepts.map((c) => ({ id: c.id, title: c.title, topic: c.topic, related: c.related ?? [], prerequisites: c.prerequisites ?? [], studioCreatedAt: now, importSeries: batch.series })),
       );
+    // concepts imported before series existed join this one (content-file concepts have no studioCreatedAt and stay unowned)
+    const claim = report.concepts.filter((a) => a.action === "exists").map((a) => a.id);
+    if (claim.length)
+      await tx
+        .update(concepts)
+        .set({ importSeries: batch.series })
+        .where(and(inArray(concepts.id, claim), isNull(concepts.importSeries), isNotNull(concepts.studioCreatedAt)));
     const action = new Map(report.posts.map((a) => [a.id, a.action]));
     const created = batch.posts.filter((p) => action.get(p.id) === "create");
     if (created.length)
       await tx.insert(posts).values(
-        created.map((p) => ({ id: p.id, creatorId: opts.creatorId, status: "draft" as const, version: 1, ...columns(p), updatedAt: now, studioEditedAt: now, importedAt: now })),
+        created.map((p) => ({ id: p.id, creatorId: opts.creatorId, status: "draft" as const, version: 1, ...columns(p), updatedAt: now, studioEditedAt: now, importedAt: now, importSeries: batch.series })),
       );
     for (const p of batch.posts.filter((x) => action.get(x.id) === "update"))
       // back to draft: a fixed batch re-enters review, even if the earlier import was rejected
-      await tx.update(posts).set({ ...columns(p), status: "draft", updatedAt: now, studioEditedAt: now, importedAt: now }).where(eq(posts.id, p.id));
+      await tx.update(posts).set({ ...columns(p), status: "draft", updatedAt: now, studioEditedAt: now, importedAt: now, importSeries: batch.series }).where(eq(posts.id, p.id));
     for (const p of batch.paths ?? []) {
-      const fields = { name: p.name, topic: p.topic, description: p.description, postIds: p.postIds, updatedAt: now };
+      const fields = { name: p.name, topic: p.topic, description: p.description, postIds: p.postIds, importSeries: batch.series, updatedAt: now };
       await tx
         .insert(paths)
         .values({ id: p.id, creatorId: opts.creatorId, ...fields, createdAt: now })

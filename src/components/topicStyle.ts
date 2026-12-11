@@ -3,6 +3,7 @@ import type { TopicId } from "@/content/types";
 /** Accent colour per topic, used for chips and the glow at the top of each card. */
 export const TOPIC_COLOR: Record<TopicId, string> = {
   fundamentals: "#38bdf8",
+  dsa: "#a3e635",
   backend: "#a78bfa",
   databases: "#34d399",
   "system-design": "#f472b6",

@@ -43,7 +43,8 @@ export const SUBJECTS: Subject[] = [
 export const subjectById = (id: SubjectId) => SUBJECTS.find((s) => s.id === id);
 
 export const TOPICS: Topic[] = [
-  { id: "fundamentals", track: "se", subject: "software", name: "Programming", emoji: "🧠", blurb: "Concurrency, memory, data structures" },
+  { id: "fundamentals", track: "se", subject: "software", name: "Programming", emoji: "🧠", blurb: "Concurrency, memory, how code runs" },
+  { id: "dsa", track: "se", subject: "software", name: "DSA", emoji: "🧩", blurb: "Data structures and algorithms, from scratch" },
   { id: "backend", track: "se", subject: "software", name: "Backend", emoji: "🔌", blurb: "HTTP, APIs, auth, webhooks" },
   { id: "databases", track: "se", subject: "software", name: "Databases", emoji: "🗄️", blurb: "Indexes, transactions, scaling data" },
   { id: "system-design", track: "se", subject: "software", name: "System Design", emoji: "🏗️", blurb: "Caching, queues, distributed systems" },

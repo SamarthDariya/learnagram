@@ -95,6 +95,20 @@ run("bulk import", () => {
     expect((await getStudioPost(getDb(), a))?.post).toMatchObject({ hook: "Again?", status: "draft" });
   });
 
+  it("never replaces an edited post that is in review or rejected, even when asked", async () => {
+    for (const status of ["in_review", "rejected"] as const) {
+      const pb = await getStudioPost(getDb(), b);
+      expect((await saveDraft(getDb(), post(b, `Edited, then ${status}?`), pb!.updatedAt)).ok).toBe(true);
+      const edited = await getStudioPost(getDb(), b);
+      expect((await setPostStatus(getDb(), b, status, edited!.updatedAt)).ok).toBe(true);
+      const r = await importBatch(getDb(), batch("Should not land?"), { write: true, creatorId: OFFICIAL_CREATOR_ID, replaceEdited: true });
+      expect(r.posts.find((p) => p.id === b)).toMatchObject({ action: "skip", reason: expect.stringContaining("move it back to draft") });
+      expect((await getStudioPost(getDb(), b))?.post).toMatchObject({ hook: `Edited, then ${status}?`, status });
+      const back = await getStudioPost(getDb(), b);
+      expect((await setPostStatus(getDb(), b, "draft", back!.updatedAt)).ok).toBe(true);
+    }
+  });
+
   it("puts a rejected import back in draft when the batch is imported again", async () => {
     const pc = await getStudioPost(getDb(), c);
     expect((await setPostStatus(getDb(), c, "rejected", pc!.updatedAt)).ok).toBe(true);

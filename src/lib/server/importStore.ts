@@ -71,13 +71,12 @@ function decide(row: { status: PostStatus; importedAt: Date | null; studioEdited
 
 async function plan(tx: Tx, batch: Batch, files: Catalog, replaceEdited: boolean): Promise<ImportReport> {
   const ids = batch.posts.map((p) => p.id);
-  const [conceptRows, templateRows, postRows, allPosts, pathRows] = await Promise.all([
-    tx.select().from(concepts),
-    tx.select().from(postTemplates),
-    ids.length ? tx.select().from(posts).where(inArray(posts.id, ids)).for("update") : Promise.resolve([]),
-    tx.select({ id: posts.id, status: posts.status, conceptId: posts.conceptId }).from(posts),
-    tx.select({ id: paths.id, importSeries: paths.importSeries }).from(paths),
-  ]);
+  // one after another: a transaction is one connection, and pg refuses overlapping queries on it (from pg 9)
+  const conceptRows = await tx.select().from(concepts);
+  const templateRows = await tx.select().from(postTemplates);
+  const postRows = ids.length ? await tx.select().from(posts).where(inArray(posts.id, ids)).for("update") : [];
+  const allPosts = await tx.select({ id: posts.id, status: posts.status, conceptId: posts.conceptId }).from(posts);
+  const pathRows = await tx.select({ id: paths.id, importSeries: paths.importSeries }).from(paths);
   const publishedPosts = new Set([...allPosts.filter((r) => r.status === "published").map((r) => r.id), ...files.posts.filter((p) => p.status === "published").map((p) => p.id)]);
   const existingConcepts = new Set(conceptRows.map((r) => r.id));
   const savedConcept = new Map(conceptRows.map((r) => [r.id, r]));

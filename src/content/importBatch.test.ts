@@ -23,8 +23,8 @@ describe("bulk import batches", () => {
 
   it("needs a series name", () => {
     const noSeries = { ...example, series: undefined };
-    const msg = 'series must name the series the batch belongs to, in lowercase letters, digits and dashes (e.g. "ddia")';
-    for (const raw of [noSeries, { ...example, series: "DDIA day 1" }, { ...example, series: 5 }]) expect(parseBatch(raw, topics)).toEqual({ ok: false, problems: [msg] });
+    const msg = 'series must name the series the batch belongs to: lowercase letters, digits and dashes, at most 40 characters (e.g. "ddia")';
+    for (const raw of [noSeries, { ...example, series: "DDIA day 1" }, { ...example, series: 5 }, { ...example, series: "s".repeat(41) }]) expect(parseBatch(raw, topics)).toEqual({ ok: false, problems: [msg] });
     expect(parseBatch(example, topics)).toMatchObject({ ok: true, value: { series: "examples" } });
   });
 

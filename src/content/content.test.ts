@@ -100,6 +100,10 @@ describe("concepts and posts", () => {
     expect(check([...head, text("Back of the envelope"), api, text("Create"), text("Redirect"), ...tail])).toEqual([]);
     expect(check([...head, api, text("Create"), ...tail])).toContainEqual(expect.stringContaining('needs at least 2 "text" blocks in a row (High-level design), has 1'));
     expect(check([head[0], list("Functional requirements"), api, text("Create"), text("Redirect"), ...tail])).not.toEqual([]);
+    // without the API block the first design slide counts as the estimate; only the cause is reported
+    expect(check([...head, text("Create"), text("Redirect"), ...tail])).toEqual([
+      'missing a "code" block (Entities and API) where block 5 ("text") is',
+    ]);
   });
 
   it("takes design options as the problem, at least two options, an optional comparison, then the takeaway", () => {

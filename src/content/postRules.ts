@@ -117,6 +117,7 @@ export function matchTemplate(blocks: Block[], t: PostTemplate): { slots: (Templ
   const slots: (TemplateSlot | undefined)[] = [];
   const problems: string[] = [];
   let bi = 0;
+  let missing = false;
   for (const slot of t.slots) {
     let used = 0;
     while (bi < blocks.length && blocks[bi].type === slot.type && (slot.repeat || used === 0)) {
@@ -124,7 +125,15 @@ export function matchTemplate(blocks: Block[], t: PostTemplate): { slots: (Templ
       bi++;
       used++;
     }
-    if (!used && !slot.optional) problems.push(`missing a "${slot.type}" block${slot.label ? ` (${slot.label})` : ""}`);
+    const name = slot.label ? ` (${slot.label})` : "";
+    if (!used && !slot.optional) {
+      const where = bi < blocks.length ? `where block ${bi + 1} ("${blocks[bi].type}") is` : "at the end";
+      problems.push(`missing a "${slot.type}" block${name} ${where}`);
+      missing = true;
+    } else if (used && slot.minRepeat && used < slot.minRepeat && !missing) {
+      // after a missing block, the count of later slots is usually off for the same reason: report the cause only
+      problems.push(`needs at least ${slot.minRepeat} "${slot.type}" blocks in a row${name}, has ${used}`);
+    }
   }
   if (bi < blocks.length) problems.push(`block ${bi + 1} ("${blocks[bi].type}") doesn't fit the ${t.name} format here`);
   return { slots, problems };

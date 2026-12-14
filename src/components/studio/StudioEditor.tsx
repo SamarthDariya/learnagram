@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { slugify, type PostDraft } from "@/content/parsePost";
-import { postProblems } from "@/content/postRules";
+import { matchTemplate, postProblems } from "@/content/postRules";
 import { levelLabel, TOPICS, topicById } from "@/content/topics";
 import type { Block, Concept, CreatorCard, Difficulty, PostStatus, PostTemplate, PostView, QuickCheck, TopicId } from "@/content/types";
 import { STATUS_LABEL, STATUS_STYLE, studio, type Loaded } from "./api";
@@ -37,19 +37,33 @@ const newDraft = (t: PostTemplate, c: Concept): PostDraft => ({
   hook: "",
   summary: "",
   takeaway: "",
-  blocks: t.slots.filter((s) => !s.optional).map(emptyBlock),
+  // a repeated slot that needs several blocks (minRepeat) starts with that many
+  blocks: t.slots.filter((s) => !s.optional).flatMap((s) => Array.from({ length: s.repeat ? Math.max(1, s.minRepeat ?? 1) : 1 }, () => emptyBlock(s))),
 });
 
-/** Where a new block of this type goes, following the template's order. */
-function insertAt(blocks: Block[], type: Block["type"], t: PostTemplate): number {
-  const pos = (ty: Block["type"]) => t.slots.findIndex((s) => s.type === ty);
-  const target = pos(type);
+/** Where a new block for the template's slot number `slot` goes: after every block that fills an earlier
+ *  or the same slot (the blocks are matched to slots the way postProblems does). */
+function insertAt(blocks: Block[], slot: number, t: PostTemplate): number {
+  const matched = matchTemplate(blocks, t).slots.map((s) => (s ? t.slots.indexOf(s) : -1));
   let at = blocks.length;
   for (let i = blocks.length - 1; i >= 0; i--) {
-    if (pos(blocks[i].type) > target) at = i;
+    if (matched[i] > slot) at = i;
     else break;
   }
   return at;
+}
+
+/** The "Add a slide" buttons: one per block type, or one per slot when a type fills several slots
+ *  (e.g. an interview problem's estimate and its design slides). */
+function addButtons(t: PostTemplate): { slot: number; label: string }[] {
+  const count = (type: Block["type"]) => t.slots.filter((s) => s.type === type).length;
+  const seen = new Set<Block["type"]>();
+  return t.slots.flatMap((s, slot) => {
+    if (count(s.type) > 1) return [{ slot, label: s.label ? `${BLOCK_NAME[s.type]}: ${s.label}` : BLOCK_NAME[s.type] }];
+    if (seen.has(s.type)) return [];
+    seen.add(s.type);
+    return [{ slot, label: BLOCK_NAME[s.type] }];
+  });
 }
 
 export function StudioEditor({ id }: { id?: string }) {
@@ -191,11 +205,10 @@ export function StudioEditor({ id }: { id?: string }) {
 
   const move = (to: PostStatus, done: string) => run(async () => void after(await studio.setStatus(draft.id, to, base!), done, { status: to }));
 
-  const addBlock = (type: Block["type"]) => {
+  const addBlock = (slot: number) => {
     if (!template) return;
-    const slot = template.slots.find((s) => s.type === type)!;
-    const at = insertAt(draft.blocks, type, template);
-    set({ blocks: [...draft.blocks.slice(0, at), emptyBlock(slot), ...draft.blocks.slice(at)] });
+    const at = insertAt(draft.blocks, slot, template);
+    set({ blocks: [...draft.blocks.slice(0, at), emptyBlock(template.slots[slot]), ...draft.blocks.slice(at)] });
     setFocus(at + 1);
   };
   const slotOf = (b: Block) => template?.slots.find((s) => s.type === b.type && (!("label" in b) || !s.label || s.label === b.label)) ?? template?.slots.find((s) => s.type === b.type);
@@ -303,9 +316,9 @@ export function StudioEditor({ id }: { id?: string }) {
           {template && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-muted">Add a slide:</span>
-              {[...new Set(template.slots.map((s) => s.type))].map((type) => (
-                <button key={type} type="button" onClick={() => addBlock(type)} className="rounded-full border border-dashed border-line px-3 py-1 text-xs text-muted hover:text-fg">
-                  + {BLOCK_NAME[type]}
+              {addButtons(template).map(({ slot, label }) => (
+                <button key={slot} type="button" onClick={() => addBlock(slot)} className="rounded-full border border-dashed border-line px-3 py-1 text-xs text-muted hover:text-fg">
+                  + {label}
                 </button>
               ))}
             </div>

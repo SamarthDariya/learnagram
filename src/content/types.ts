@@ -160,6 +160,8 @@ export interface TemplateSlot {
   optional?: boolean;
   /** may appear several times in a row */
   repeat?: boolean;
+  /** for repeat slots: the fewest blocks it needs */
+  minRepeat?: number;
   /** for list/timeline/stats/compare/choice: how many items */
   minItems?: number;
   maxItems?: number;

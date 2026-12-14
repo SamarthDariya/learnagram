@@ -64,8 +64,10 @@ Read this file before changing architecture, adding dependencies or adding infra
     (`import_series`), and a batch of another series can't update or reuse those ids: Check reports a problem instead.
     Rows imported before series existed (and Studio-made concepts) join the first series whose batch lists them, even a
     skipped published post; Check lists every such takeover ("Joins series …") before anything is written. A post linked to
-    another series' concept is allowed, with a warning. `content:check` flags an id used by two series across the files it checks, and counts concepts defined in any of them as known (so check a series' days together);
-    with `--db` it also runs the Studio's Check (read-only) against the database in `DATABASE_URL`.
+    another series' concept is allowed, with a warning. `content:check` flags an id used by two series across the files it checks, and counts concepts defined in any of them as known (so check a series' days together; a day fails when a file it
+    needs can't be imported; logic in `src/content/checkBatchFiles.ts`);
+    with `--db` it also runs the Studio's Check (read-only) against the database in `DATABASE_URL`, as it is now (day 2 of a new
+    series fails there until day 1 is imported, as in the Studio).
   - A batch can also carry `paths` (id, name, topic, description, ordered `postIds`): saved in the `paths` table,
     replaced whole on the next import, listed in Explore after the code's paths (`src/content/topics.ts`) with only their
     published posts. An import can't take a code path's id. Paths are served at once (the import forgets the content cache).

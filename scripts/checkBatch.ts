@@ -4,7 +4,8 @@
  * Same rules as the Studio's Import page, against the concepts and formats in the content files.
  * Concepts made only in the Studio aren't known here: add them to the batch, or use Check in the
  * Studio. Exits non-zero if any batch can't be imported.
- * Across the files checked together, an id used by two different series is a clash (#65).
+ * Across the files checked together, an id used by two different series is a clash (#65), and a
+ * concept defined in one of them counts as known in the others (day 2 of a series may link day 1's).
  *
  * With --db, each batch is also checked against the database in DATABASE_URL exactly as the
  * Studio's Check does (read-only: nothing is written): series clashes, takeovers, skips, warnings.
@@ -18,6 +19,7 @@ import { checkBatch, parseBatch, type Batch } from "../src/content/importBatch";
 import * as schema from "../src/db/schema";
 import { importBatch } from "../src/lib/server/importStore";
 import { TOPICS } from "../src/content/topics";
+import type { TopicId } from "../src/content/types";
 import { seedCatalog } from "../src/lib/server/content";
 
 const useDb = process.argv.includes("--db");
@@ -45,25 +47,32 @@ let failed = false;
 const passed: { file: string; batch: Batch }[] = [];
 /** "post:id" → the series and file that used it first */
 const owners = new Map<string, { series: string; file: string }>();
-for (const file of files) {
-  let raw: unknown;
+/** every file, parsed first, so each batch can see the concepts and posts of the others */
+const parsed: { file: string; batch: ReturnType<typeof parseBatch> | null }[] = files.map((file) => {
   try {
-    raw = JSON.parse(readFileSync(file, "utf8"));
+    return { file, batch: parseBatch(JSON.parse(readFileSync(file, "utf8")), TOPICS.map((t) => t.id)) };
   } catch (e) {
     console.error(`✗ ${file}: ${(e as Error).message}`);
     failed = true;
-    continue;
+    return { file, batch: null };
   }
-  const batch = parseBatch(raw, TOPICS.map((t) => t.id));
+});
+const fromFiles = parsed.flatMap(({ batch }) => (batch?.ok ? [batch.value] : []));
+const fileIds = new Set(seed.posts.map((p) => p.id));
+for (const { file, batch } of parsed) {
+  if (!batch) continue;
   if (!batch.ok) {
     console.error(`✗ ${file}: can't be imported\n${batch.problems.map((p) => `  - ${p}`).join("\n")}`);
     failed = true;
     continue;
   }
-  const fileIds = new Set(seed.posts.map((p) => p.id));
-  const check = checkBatch(batch.value, { concepts: new Set(seed.concepts.map((c) => c.id)), templates: new Map(seed.templates.map((t) => [t.id, t])), codePaths: new Set((seed.paths ?? []).map((p) => p.id)),
-    conceptTopics: new Map(seed.concepts.map((c) => [c.id, c.topic])),
-    postConcepts: new Map(seed.posts.map((p) => [p.id, p.conceptId])),
+  const others = fromFiles.filter((b) => b !== batch.value);
+  const check = checkBatch(batch.value, {
+    concepts: new Set([...seed.concepts.map((c) => c.id), ...others.flatMap((b) => b.concepts.map((c) => c.id))]),
+    templates: new Map(seed.templates.map((t) => [t.id, t])),
+    codePaths: new Set((seed.paths ?? []).map((p) => p.id)),
+    conceptTopics: new Map([...seed.concepts.map((c): [string, TopicId] => [c.id, c.topic]), ...others.flatMap((b) => b.concepts.map((c): [string, TopicId] => [c.id, c.topic]))]),
+    postConcepts: new Map([...seed.posts.map((p): [string, string] => [p.id, p.conceptId]), ...others.flatMap((b) => b.posts.map((p): [string, string] => [p.id, p.conceptId]))]),
   });
   const problems = [...check.problems, ...batch.value.posts.filter((p) => fileIds.has(p.id)).map((p) => `post ${p.id}: this id belongs to a content file`)];
   const { series } = batch.value;

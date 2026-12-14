@@ -125,6 +125,8 @@ export function matchTemplate(blocks: Block[], t: PostTemplate): { slots: (Templ
       used++;
     }
     if (!used && !slot.optional) problems.push(`missing a "${slot.type}" block${slot.label ? ` (${slot.label})` : ""}`);
+    else if (used && slot.minRepeat && used < slot.minRepeat)
+      problems.push(`needs at least ${slot.minRepeat} "${slot.type}" blocks in a row${slot.label ? ` (${slot.label})` : ""}, has ${used}`);
   }
   if (bi < blocks.length) problems.push(`block ${bi + 1} ("${blocks[bi].type}") doesn't fit the ${t.name} format here`);
   return { slots, problems };

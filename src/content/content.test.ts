@@ -87,6 +87,32 @@ describe("concepts and posts", () => {
     expect(deepDive([{ type: "summary", label: "The idea" }, text("Step 1"), code, text("Step 2"), { type: "takeaway" }])).not.toEqual([]);
   });
 
+  it("takes interview problems as the ask, requirements, an optional estimate, entities and API, the design, then levels", () => {
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === "interview-problem");
+    const check = (blocks: Post["blocks"]) => postProblems({ ...base, templateId: "interview-problem", blocks }, template);
+    const list = (label: string) => ({ type: "list" as const, label, items: ["one", "two", "three"] });
+    const text = (label: string) => ({ type: "text" as const, label, body: "One part of the design." });
+    const api = { type: "code" as const, label: "Entities and API", language: "text", code: "POST /urls → { code }" };
+    const head: Post["blocks"] = [{ type: "summary", label: "The ask" }, list("Functional requirements"), list("Non-functional requirements")];
+    const tail: Post["blocks"] = [list("What each level shows"), { type: "takeaway" }];
+    expect(check([...head, api, text("Create"), text("Redirect"), ...tail])).toEqual([]);
+    expect(check([...head, text("Back of the envelope"), api, text("Create"), text("Redirect"), ...tail])).toEqual([]);
+    expect(check([...head, api, text("Create"), ...tail])).toContainEqual(expect.stringContaining('needs at least 2 "text" blocks in a row (High-level design), has 1'));
+    expect(check([head[0], list("Functional requirements"), api, text("Create"), text("Redirect"), ...tail])).not.toEqual([]);
+  });
+
+  it("takes design options as the problem, at least two options, an optional comparison, then the takeaway", () => {
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === "design-options");
+    const check = (blocks: Post["blocks"]) => postProblems({ ...base, templateId: "design-options", blocks }, template);
+    const option = (label: string) => ({ type: "text" as const, label, body: "Why it fails or wins." });
+    const compare = { type: "compare" as const, label: "Side by side", sides: [{ name: "Lock", points: ["simple"] }, { name: "Queue", points: ["fair"] }] };
+    expect(check([{ type: "summary", label: "The problem" }, option("Bad: …"), option("Good: …"), option("Great: …"), { type: "takeaway" }])).toEqual([]);
+    expect(check([{ type: "summary", label: "The problem" }, option("Bad: …"), option("Great: …"), compare, { type: "takeaway" }])).toEqual([]);
+    expect(check([{ type: "summary", label: "The problem" }, option("Great: …"), { type: "takeaway" }])).toContainEqual(expect.stringContaining("needs at least 2"));
+  });
+
   it("makes deep-dive text that won't fit one phone screen continue on another slide", () => {
     expect(slideLines("short")).toBe(1);
     expect(slideLines("a\n\nb")).toBe(3);

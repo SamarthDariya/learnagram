@@ -18,6 +18,8 @@ export const fileName = (post: Pick<PostView, "id">) => `${post.id}.md`;
 const blank: Line = { kind: "blank", text: "" };
 const para = (text: string, kind: LineKind = "text"): Line[] => text.split("\n").map((t) => (t.trim() ? { kind, text: t } : blank));
 const heading = (text: string): Line[] => [blank, { kind: "h2", text: `## ${text}` }];
+/** a markdown quote: every line gets its ">", blank lines inside included, so it stays one quote */
+const quote = (text: string): Line[] => text.split("\n").map((t) => ({ kind: "quote", text: t.trim() ? `> ${t}` : ">" }));
 
 function blockLines(b: Block, post: PostView): Line[] {
   switch (b.type) {
@@ -40,7 +42,7 @@ function blockLines(b: Block, post: PostView): Line[] {
         { kind: "fence", text: "```" + lang },
         ...b.code.split("\n").map((t): Line => ({ kind: "code", text: t })),
         { kind: "fence", text: "```" },
-        ...(b.note ? [blank, ...para(`> ${b.note}`, "quote")] : []),
+        ...(b.note ? [blank, ...quote(b.note)] : []),
       ];
     }
     case "compare": {
@@ -77,7 +79,7 @@ export function postLines(post: PostView): Line[] {
     blank,
     { kind: "h1", text: `# ${post.title}` },
     blank,
-    ...para(`> ${post.hook}`, "quote"),
+    ...quote(post.hook),
   ];
   for (const b of post.blocks) lines.push(...blockLines(b, post));
   if (post.deeper) lines.push(...heading("Go deeper"), ...para(post.deeper));

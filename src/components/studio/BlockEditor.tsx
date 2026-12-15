@@ -2,56 +2,7 @@
 
 import { useState } from "react";
 import { SCENES } from "@/content/scenes";
-import type { Block, BlockType, SceneId, TemplateSlot } from "@/content/types";
-
-/** Names shown in the editor. */
-export const BLOCK_NAME: Record<BlockType, string> = {
-  summary: "Summary",
-  takeaway: "Takeaway",
-  text: "Text",
-  list: "List",
-  timeline: "Timeline",
-  stats: "Numbers",
-  code: "Code",
-  compare: "Side by side",
-  choice: "Choices",
-  diagram: "Animated diagram",
-  image: "Image",
-  video: "Video",
-};
-
-/** A new, empty block for a template slot (with as many empty items as the slot needs). */
-export function emptyBlock(slot: TemplateSlot): Block {
-  const label = slot.label ?? BLOCK_NAME[slot.type];
-  const n = Math.max(slot.minItems ?? 1, 1);
-  const times = <T,>(make: () => T) => Array.from({ length: n }, make);
-  switch (slot.type) {
-    case "summary":
-      return { type: "summary", label };
-    case "takeaway":
-      return { type: "takeaway" };
-    case "text":
-      return { type: "text", label, body: "" };
-    case "list":
-      return { type: "list", label, items: times(() => "") };
-    case "timeline":
-      return { type: "timeline", label, items: times(() => ({ time: "", event: "" })) };
-    case "stats":
-      return { type: "stats", label, items: times(() => ({ value: "", label: "" })) };
-    case "code":
-      return { type: "code", label, language: "", code: "" };
-    case "compare":
-      return { type: "compare", label, sides: Array.from({ length: Math.max(slot.minItems ?? 2, 2) }, () => ({ name: "", points: [""] })) };
-    case "choice":
-      return { type: "choice", label, options: Array.from({ length: Math.max(slot.minItems ?? 2, 2) }, () => ({ name: "", text: "" })) };
-    case "diagram":
-      return { type: "diagram", scene: "http-request", steps: Array.from({ length: SCENES["http-request"].steps }, () => "") };
-    case "image":
-      return { type: "image", src: "", alt: "" };
-    case "video":
-      return { type: "video", src: "", alt: "" };
-  }
-}
+import type { Block, SceneId, TemplateSlot } from "@/content/types";
 
 const input = "w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-accent";
 

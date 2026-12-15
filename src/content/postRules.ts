@@ -71,6 +71,8 @@ export function blockProblems(b: Block, where: string, slot?: TemplateSlot): str
       text(e, `${where} code`, b.code, LIMITS.code);
       text(e, `${where} language`, b.language, 24);
       const lines = (b.code ?? "").split("\n").length;
+      const shown = (b.code ?? "").trimEnd().split("\n").length;
+      if (slot?.maxLines && shown > slot.maxLines) e.push(`${where} code is too long for one slide (${shown} lines, at most ${slot.maxLines})`);
       for (const n of b.highlight ?? []) if (!Number.isInteger(n) || n < 1 || n > lines) e.push(`${where} highlights line ${n}, but the code has ${lines} lines`);
       if (b.note !== undefined) text(e, `${where} note`, b.note, LIMITS.text);
       break;
@@ -111,16 +113,21 @@ export function blockProblems(b: Block, where: string, slot?: TemplateSlot): str
 
 /**
  * Matches blocks to template slots in order. Optional slots may be skipped, repeat slots may
- * match several blocks in a row. Returns the slot used for each block, or problems.
+ * match several blocks in a row. A slot leaves a block alone when the block carries the label of a
+ * later slot of the same type (so a missing slot is reported as missing, and the block is checked
+ * against its own slot's rules). Returns the slot used for each block, or problems.
  */
 export function matchTemplate(blocks: Block[], t: PostTemplate): { slots: (TemplateSlot | undefined)[]; problems: string[] } {
   const slots: (TemplateSlot | undefined)[] = [];
   const problems: string[] = [];
   let bi = 0;
   let missing = false;
-  for (const slot of t.slots) {
+  const labelOf = (b: Block) => ("label" in b ? b.label : undefined);
+  const belongsLater = (si: number, b: Block) =>
+    labelOf(b) !== t.slots[si].label && t.slots.slice(si + 1).some((s) => s.type === b.type && s.label !== undefined && s.label === labelOf(b));
+  for (const [si, slot] of t.slots.entries()) {
     let used = 0;
-    while (bi < blocks.length && blocks[bi].type === slot.type && (slot.repeat || used === 0)) {
+    while (bi < blocks.length && blocks[bi].type === slot.type && (slot.repeat || used === 0) && !belongsLater(si, blocks[bi])) {
       slots[bi] = slot;
       bi++;
       used++;

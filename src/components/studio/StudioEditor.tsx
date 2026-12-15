@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { slugify, type PostDraft } from "@/content/parsePost";
-import { matchTemplate, postProblems } from "@/content/postRules";
+import { postProblems } from "@/content/postRules";
 import { levelLabel, TOPICS, topicById } from "@/content/topics";
 import type { Block, Concept, CreatorCard, Difficulty, PostStatus, PostTemplate, PostView, QuickCheck, TopicId } from "@/content/types";
 import { STATUS_LABEL, STATUS_STYLE, studio, type Loaded } from "./api";
-import { BLOCK_NAME, BlockFields, emptyBlock, Field, TextArea, TextInput, tidyBlock } from "./BlockEditor";
+import { BlockFields, Field, TextArea, TextInput, tidyBlock } from "./BlockEditor";
 import { Preview } from "./Preview";
+import { addButtons, BLOCK_NAME, emptyBlock, insertAt, newDraft } from "./slots";
 
 /** Studio posts are LearnAgram's own until creator accounts exist (#12). */
 const OFFICIAL: CreatorCard = { id: "learnagram", handle: "learnagram", name: "LearnAgram", kind: "official", verified: true };
@@ -28,43 +29,6 @@ const toEditUrl = (id: string) => window.history.replaceState(null, "", `/studio
 
 /** Removes what the editor keeps only while typing (empty lines and rows). */
 const tidy = (d: PostDraft): PostDraft => ({ ...d, blocks: d.blocks.map(tidyBlock) });
-
-const newDraft = (t: PostTemplate, c: Concept): PostDraft => ({
-  id: c.id,
-  conceptId: c.id,
-  templateId: t.id,
-  difficulty: 1,
-  hook: "",
-  summary: "",
-  takeaway: "",
-  // a repeated slot that needs several blocks (minRepeat) starts with that many
-  blocks: t.slots.filter((s) => !s.optional).flatMap((s) => Array.from({ length: s.repeat ? Math.max(1, s.minRepeat ?? 1) : 1 }, () => emptyBlock(s))),
-});
-
-/** Where a new block for the template's slot number `slot` goes: after every block that fills an earlier
- *  or the same slot (the blocks are matched to slots the way postProblems does). */
-function insertAt(blocks: Block[], slot: number, t: PostTemplate): number {
-  const matched = matchTemplate(blocks, t).slots.map((s) => (s ? t.slots.indexOf(s) : -1));
-  let at = blocks.length;
-  for (let i = blocks.length - 1; i >= 0; i--) {
-    if (matched[i] > slot) at = i;
-    else break;
-  }
-  return at;
-}
-
-/** The "Add a slide" buttons: one per block type, or one per slot when a type fills several slots
- *  (e.g. an interview problem's estimate and its design slides). */
-function addButtons(t: PostTemplate): { slot: number; label: string }[] {
-  const count = (type: Block["type"]) => t.slots.filter((s) => s.type === type).length;
-  const seen = new Set<Block["type"]>();
-  return t.slots.flatMap((s, slot) => {
-    if (count(s.type) > 1) return [{ slot, label: s.label ? `${BLOCK_NAME[s.type]}: ${s.label}` : BLOCK_NAME[s.type] }];
-    if (seen.has(s.type)) return [];
-    seen.add(s.type);
-    return [{ slot, label: BLOCK_NAME[s.type] }];
-  });
-}
 
 export function StudioEditor({ id }: { id?: string }) {
   const [templates, setTemplates] = useState<PostTemplate[] | null>(null);
@@ -316,7 +280,7 @@ export function StudioEditor({ id }: { id?: string }) {
           {template && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-muted">Add a slide:</span>
-              {addButtons(template).map(({ slot, label }) => (
+              {addButtons(template, draft.blocks).map(({ slot, label }) => (
                 <button key={slot} type="button" onClick={() => addBlock(slot)} className="rounded-full border border-dashed border-line px-3 py-1 text-xs text-muted hover:text-fg">
                   + {label}
                 </button>

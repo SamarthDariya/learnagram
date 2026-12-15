@@ -3,6 +3,7 @@ import { PHYSICS_SCENES } from "@/visuals/physics";
 import { SE_SCENES } from "@/visuals/scenes";
 import { CONCEPTS, CREATORS, OFFICIAL_CREATOR_ID, POSTS, TEMPLATES } from "./catalog";
 import { postProblems, slideLines } from "./postRules";
+import { CODE_MAX_LINES } from "./templates";
 import { SCENES as SCENE_LIST } from "./scenes";
 import type { Post } from "./types";
 import PUBLISHED_IDS from "./published-posts.json";
@@ -149,6 +150,16 @@ describe("concepts and posts", () => {
     const long = { type: "code" as const, label: "Solution", language: "python", code: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n") };
     expect(check([...head, long, list("Complexity"), { type: "takeaway" }])).toEqual([expect.stringContaining("code is too long for one slide (16 lines, at most 15)")]);
     expect(check([...head, { ...long, code: long.code.split("\n").slice(0, 15).join("\n") + "\n" }, list("Complexity"), { type: "takeaway" }])).toEqual([]);
+  });
+
+  it("limits every format's code slides to one phone screen", () => {
+    for (const t of TEMPLATES) for (const s of t.slots) if (s.type === "code") expect([t.id, s.label, s.maxLines]).toEqual([t.id, s.label, CODE_MAX_LINES]);
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === "deep-dive");
+    const example = (lines: number) => ({ type: "code" as const, label: "Example", language: "python", code: Array.from({ length: lines }, (_, i) => `x = ${i}`).join("\n") });
+    const check = (lines: number) => postProblems({ ...base, templateId: "deep-dive", blocks: [{ type: "summary", label: "The idea" }, { type: "text", label: "Step", body: "One step." }, example(lines), { type: "takeaway" }] }, template);
+    expect(check(CODE_MAX_LINES)).toEqual([]);
+    expect(check(CODE_MAX_LINES + 1)).toEqual([`block 3 (code) code is too long for one slide (${CODE_MAX_LINES + 1} lines, at most ${CODE_MAX_LINES})`]);
   });
 
   it("makes deep-dive text that won't fit one phone screen continue on another slide", () => {

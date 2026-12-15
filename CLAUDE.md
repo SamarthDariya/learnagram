@@ -80,7 +80,7 @@ Read this file before changing architecture, adding dependencies or adding infra
     requirements, an optional estimate, entities and API, at least two design slides, what each level shows) and `design-options`
     (one deep dive: the problem, then at least two options from weakest to best, optionally compared), and for DSA
     `dsa-problem` (the problem, brute force, the insight, solution code, an optional trace, complexity, optional similar problems) (`src/content/templates.ts`,
-    synced to the DB by the seed); a repeated slot can require a minimum (`minRepeat`); a new
+    synced to the DB by the seed); a repeated slot can require a minimum (`minRepeat`); every code slide is at most 15 lines (`CODE_MAX_LINES`); a new
   format is a new template, and only a new block **type** needs renderer code (`Post.tsx`, `ConceptDetail.tsx`).
   - `postProblems` in `src/content/postRules.ts` is **the one validator** (template slots, item counts, lengths, quiz, source,
     diagram captions against `src/content/scenes.ts`, which a test keeps in step with the drawings).

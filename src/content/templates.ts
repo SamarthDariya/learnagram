@@ -1,5 +1,8 @@
 import type { PostTemplate } from "./types";
 
+/** The most code lines that read well on one phone screen; every code slot uses it. */
+export const CODE_MAX_LINES = 15;
+
 /**
  * Built-in formats. They're seeded into the post_templates table (and updated from here on
  * every seed run); new formats can be added as data without code.
@@ -19,7 +22,7 @@ export const BUILT_IN_TEMPLATES: PostTemplate[] = [
       { type: "image", optional: true, repeat: true },
       { type: "video", optional: true, repeat: true },
       { type: "summary", label: "How it works", hint: "50–120 words" },
-      { type: "code", label: "Example", hint: "Code, or language \"text\" for worked numbers" },
+      { type: "code", label: "Example", hint: "Code, or language \"text\" for worked numbers", maxLines: CODE_MAX_LINES },
       { type: "takeaway" },
     ],
   },
@@ -35,7 +38,7 @@ export const BUILT_IN_TEMPLATES: PostTemplate[] = [
       { type: "diagram", optional: true, hint: "Animated diagram drawn in code" },
       { type: "summary", label: "The idea", hint: "The short version, a few sentences", maxLines: 10 },
       { type: "text", repeat: true, hint: "One step per slide, as many slides as needed; short slides read faster than big paragraphs", maxLines: 10 },
-      { type: "code", label: "Example", optional: true, hint: "Code, or language \"text\" for worked numbers" },
+      { type: "code", label: "Example", optional: true, hint: "Code, or language \"text\" for worked numbers", maxLines: CODE_MAX_LINES },
       { type: "list", label: "Pitfalls", optional: true, minItems: 2, maxItems: 5 },
       { type: "takeaway" },
     ],
@@ -81,9 +84,9 @@ export const BUILT_IN_TEMPLATES: PostTemplate[] = [
     requiresSource: false,
     builtIn: true,
     slots: [
-      { type: "code", label: "Find the bug", hint: "Note: \"Think first, then swipe →\"" },
-      { type: "code", label: "The bug", hint: "Same code with the bug lines highlighted, and the explanation as a note" },
-      { type: "code", label: "The fix" },
+      { type: "code", label: "Find the bug", hint: "Note: \"Think first, then swipe →\"", maxLines: CODE_MAX_LINES },
+      { type: "code", label: "The bug", hint: "Same code with the bug lines highlighted, and the explanation as a note", maxLines: CODE_MAX_LINES },
+      { type: "code", label: "The fix", maxLines: CODE_MAX_LINES },
       { type: "takeaway" },
     ],
   },
@@ -115,7 +118,7 @@ export const BUILT_IN_TEMPLATES: PostTemplate[] = [
       { type: "list", label: "Functional requirements", minItems: 2, maxItems: 4, hint: "\"Users can …\", the top 3" },
       { type: "list", label: "Non-functional requirements", minItems: 2, maxItems: 5, hint: "Each with a number: latency, scale, availability" },
       { type: "text", label: "Back of the envelope", optional: true, hint: "Only the numbers that change a decision", maxLines: 10 },
-      { type: "code", label: "Entities and API", hint: "Language \"text\": the core entities, then the endpoints" },
+      { type: "code", label: "Entities and API", hint: "Language \"text\": the core entities, then the endpoints", maxLines: CODE_MAX_LINES },
       { type: "text", label: "High-level design", repeat: true, minRepeat: 2, hint: "One requirement per slide: the request path and what changes", maxLines: 10 },
       { type: "list", label: "What each level shows", minItems: 2, maxItems: 4, hint: "\"Mid: …\", \"Senior: …\", \"Staff: …\"" },
       { type: "takeaway" },
@@ -148,8 +151,8 @@ export const BUILT_IN_TEMPLATES: PostTemplate[] = [
       { type: "summary", label: "The problem", hint: "The ask, with one small input and its output", maxLines: 10 },
       { type: "text", label: "Brute force", hint: "The obvious way, and what it costs", maxLines: 10 },
       { type: "text", label: "The insight", repeat: true, hint: "The observation that unlocks the better answer, and the pattern it is; one step per slide", maxLines: 10 },
-      { type: "code", label: "Solution", hint: "Short, runnable code", maxLines: 15 },
-      { type: "code", label: "Trace", optional: true, hint: "Language \"text\": the state after each step on the small input", maxLines: 15 },
+      { type: "code", label: "Solution", hint: "Short, runnable code", maxLines: CODE_MAX_LINES },
+      { type: "code", label: "Trace", optional: true, hint: "Language \"text\": the state after each step on the small input", maxLines: CODE_MAX_LINES },
       { type: "list", label: "Complexity", minItems: 2, maxItems: 3, hint: "Time and space, each with the one-line reason" },
       { type: "list", label: "Same pattern", optional: true, minItems: 2, maxItems: 4, hint: "Related problems to try next" },
       { type: "takeaway" },

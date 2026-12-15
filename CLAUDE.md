@@ -71,7 +71,8 @@ Read this file before changing architecture, adding dependencies or adding infra
   - A batch can also carry `paths` (id, name, topic, description, ordered `postIds`): saved in the `paths` table,
     replaced whole on the next import, listed in Explore after the code's paths (`src/content/topics.ts`) with only their
     published posts. An import can't take a code path's id. Paths are served at once (the import forgets the content cache).
-  - AI-drafted batches go in `content-drafts/` (see `example-batch.json`); `npm run content:check -- <files or folder>` checks them
+  - AI-drafted batches go in `content-drafts/`, one folder per series (e.g. `content-drafts/ddia/day-01.json`; see `example-batch.json`);
+    `npm run content:check -- <files or folder>` (folders include subfolders) checks them
     without a database, and CI checks every file there. Real-world stories still need their source checked by a person.
 - **Blocks and formats (#11):** a post is cover (hook) → ordered `blocks` (one slide each) → quick check. A format is a
   **template** (`PostTemplate`): which block types a post needs, in what order (`slots`). The built-in ones are `concept`,

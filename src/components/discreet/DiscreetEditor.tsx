@@ -11,7 +11,8 @@ import { useStore } from "@/lib/store";
  * Discreet mode (/discreet): the feed and paths as markdown files in a dark code editor, for
  * reading on a laptop without the screen looking like a social feed to people walking past.
  * Same content API and the same progress (seen, quick-check answers) as the app.
- * Keys: j or ] for the next file, k or [ for the previous one.
+ * Keys: j or ] for the next file, k or [ for the previous one, x to mark it done.
+ * "- [ ] done" under the title is the app's "I know this" tick: shown much less often from then on.
  */
 
 const FEED = "feed";
@@ -32,7 +33,7 @@ const COLOR: Record<LineKind, string> = {
 };
 
 export function DiscreetEditor() {
-  const { state, hydrated, markSeen, recordAnswer } = useStore();
+  const { state, hydrated, markSeen, recordAnswer, markKnown } = useStore();
   const input = useRef<FeedInput | null>(null);
   const seed = useRef(0);
   const [feed, setFeed] = useState<PostView[]>([]);
@@ -69,7 +70,6 @@ export function DiscreetEditor() {
   }, [hydrated, state, loadMore]);
 
   const filesIn = useCallback((folder: string) => (folder === FEED ? feed : (pathPosts[folder] ?? [])), [feed, pathPosts]);
-  const post = current ? filesIn(current.folder).find((p) => p.id === current.id) : undefined;
 
   const openFolder = (id: string) => {
     setExpanded((e) => ({ ...e, [id]: !e[id] }));
@@ -88,15 +88,25 @@ export function DiscreetEditor() {
     [current, filesIn, loadMore],
   );
 
+  const post = current ? filesIn(current.folder).find((p) => p.id === current.id) : undefined;
+  const known = post ? state.known.includes(post.conceptId) : false;
+  // like the app's tick: once known it stays known, and the reader moves on to the next file
+  const markDone = useCallback(() => {
+    if (!post || state.known.includes(post.conceptId)) return;
+    markKnown(post.conceptId);
+    step(1);
+  }, [post, state.known, markKnown, step]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "j" || e.key === "]") step(1);
       if (e.key === "k" || e.key === "[") step(-1);
+      if (e.key === "x") markDone();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [step]);
+  }, [step, markDone]);
 
   // a new file starts at the top, renames the tab, and counts as seen after a few seconds
   useEffect(() => {
@@ -173,7 +183,20 @@ export function DiscreetEditor() {
         <div ref={editor} className="min-w-0 flex-1 overflow-y-auto py-3 pr-8">
           <div className="max-w-[56rem]">
             {!post && row("empty", "meta", loading || !hydrated ? "// loading…" : "// nothing here yet")}
-            {lines.map((l: Line, i) => row(`l${i}`, l.kind, l.text))}
+            {lines.map((l: Line, i) => [
+              row(`l${i}`, l.kind, l.text),
+              // the tick goes right under the title, where it's seen without scrolling
+              l.kind === "h1" &&
+                row(
+                  "done",
+                  "list",
+                  <>
+                    <span className={known ? "" : "hover:underline"}>{`- [${known ? "x" : " "}] done`}</span>
+                    <span className="text-[#6a9955]">{known ? "  <!-- shown less often -->" : "  <!-- press x -->"}</span>
+                  </>,
+                  known ? undefined : markDone,
+                ),
+            ])}
             {quiz && (
               <>
                 {row("q0", "blank", "")}

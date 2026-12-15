@@ -78,7 +78,8 @@ Read this file before changing architecture, adding dependencies or adding infra
   **template** (`PostTemplate`): which block types a post needs, in what order (`slots`). The built-in ones are `concept`,
   `deep-dive` (a short summary, then as many short text slides as needed, at most 10 lines each), `incident`, `case-study`, `spot-the-bug`, `versus`, and for system design interview problems `interview-problem` (the ask,
     requirements, an optional estimate, entities and API, at least two design slides, what each level shows) and `design-options`
-    (one deep dive: the problem, then at least two options from weakest to best, optionally compared) (`src/content/templates.ts`,
+    (one deep dive: the problem, then at least two options from weakest to best, optionally compared), and for DSA
+    `dsa-problem` (the problem, brute force, the insight, solution code, an optional trace, complexity, optional similar problems) (`src/content/templates.ts`,
     synced to the DB by the seed); a repeated slot can require a minimum (`minRepeat`); a new
   format is a new template, and only a new block **type** needs renderer code (`Post.tsx`, `ConceptDetail.tsx`).
   - `postProblems` in `src/content/postRules.ts` is **the one validator** (template slots, item counts, lengths, quiz, source,

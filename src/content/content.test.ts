@@ -117,6 +117,21 @@ describe("concepts and posts", () => {
     expect(check([{ type: "summary", label: "The problem" }, option("Great: …"), { type: "takeaway" }])).toContainEqual(expect.stringContaining("needs at least 2"));
   });
 
+  it("takes coding problems as the problem, brute force, the insight, the solution, an optional trace, complexity, then the takeaway", () => {
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === "dsa-problem");
+    const check = (blocks: Post["blocks"]) => postProblems({ ...base, templateId: "dsa-problem", blocks }, template);
+    const text = (label: string) => ({ type: "text" as const, label, body: "One step towards the answer." });
+    const code = (label: string) => ({ type: "code" as const, label, language: "python", code: "return 0" });
+    const list = (label: string) => ({ type: "list" as const, label, items: ["Time: O(n)", "Space: O(1)"] });
+    const head: Post["blocks"] = [{ type: "summary", label: "The problem" }, text("Brute force"), text("The insight")];
+    expect(check([...head, code("Solution"), list("Complexity"), { type: "takeaway" }])).toEqual([]);
+    expect(check([...head, text("Step 2"), code("Solution"), code("Trace"), list("Complexity"), list("Same pattern"), { type: "takeaway" }])).toEqual([]);
+    // the brute force and at least one insight are required
+    expect(check([head[0], text("The insight"), code("Solution"), list("Complexity"), { type: "takeaway" }])).toContainEqual(expect.stringContaining('missing a "text" block (The insight)'));
+    expect(check([...head, code("Solution"), { type: "takeaway" }])).toContainEqual(expect.stringContaining('missing a "list" block (Complexity)'));
+  });
+
   it("makes deep-dive text that won't fit one phone screen continue on another slide", () => {
     expect(slideLines("short")).toBe(1);
     expect(slideLines("a\n\nb")).toBe(3);

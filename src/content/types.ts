@@ -168,7 +168,7 @@ export interface TemplateSlot {
   /** help text for whoever fills it in */
   hint?: string;
   /** for summary/text slides: the most lines (see slideLines) that fit one phone screen
-   *  without scrolling; longer text has to continue on another slide */
+   *  without scrolling; longer text has to continue on another slide. For code slides: the most code lines. */
   maxLines?: number;
 }
 

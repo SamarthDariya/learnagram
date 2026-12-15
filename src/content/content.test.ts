@@ -128,8 +128,27 @@ describe("concepts and posts", () => {
     expect(check([...head, code("Solution"), list("Complexity"), { type: "takeaway" }])).toEqual([]);
     expect(check([...head, text("Step 2"), code("Solution"), code("Trace"), list("Complexity"), list("Same pattern"), { type: "takeaway" }])).toEqual([]);
     // the brute force and at least one insight are required
-    expect(check([head[0], text("The insight"), code("Solution"), list("Complexity"), { type: "takeaway" }])).toContainEqual(expect.stringContaining('missing a "text" block (The insight)'));
+    expect(check([head[0], text("The insight"), code("Solution"), list("Complexity"), { type: "takeaway" }])).toEqual([
+      'missing a "text" block (Brute force) where block 2 ("text") is',
+    ]);
     expect(check([...head, code("Solution"), { type: "takeaway" }])).toContainEqual(expect.stringContaining('missing a "list" block (Complexity)'));
+    // a "Same pattern" list without the complexity list is reported as the missing complexity, not checked as it
+    const similar = { type: "list" as const, label: "Same pattern", items: ["one", "two", "three", "four"] };
+    expect(check([...head, code("Solution"), similar, { type: "takeaway" }])).toEqual([
+      'missing a "list" block (Complexity) where block 5 ("list") is',
+    ]);
+    // item limits: complexity 2–3, same pattern 2–4
+    const items = (label: string, n: number) => ({ type: "list" as const, label, items: Array.from({ length: n }, (_, i) => `item ${i + 1}`) });
+    const withLists = (...lists: Post["blocks"]) => check([...head, code("Solution"), ...lists, { type: "takeaway" }]);
+    expect(withLists(items("Complexity", 3), items("Same pattern", 4))).toEqual([]);
+    expect(withLists(items("Complexity", 1))).toContainEqual(expect.stringContaining("needs at least 2 items (has 1)"));
+    expect(withLists(items("Complexity", 4))).toContainEqual(expect.stringContaining("at most 3 items (has 4)"));
+    expect(withLists(items("Complexity", 2), items("Same pattern", 1))).toContainEqual(expect.stringContaining("needs at least 2 items (has 1)"));
+    expect(withLists(items("Complexity", 2), items("Same pattern", 5))).toContainEqual(expect.stringContaining("at most 4 items (has 5)"));
+    // code slides fit one screen: at most 15 lines
+    const long = { type: "code" as const, label: "Solution", language: "python", code: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n") };
+    expect(check([...head, long, list("Complexity"), { type: "takeaway" }])).toEqual([expect.stringContaining("code is too long for one slide (16 lines, at most 15)")]);
+    expect(check([...head, { ...long, code: long.code.split("\n").slice(0, 15).join("\n") + "\n" }, list("Complexity"), { type: "takeaway" }])).toEqual([]);
   });
 
   it("makes deep-dive text that won't fit one phone screen continue on another slide", () => {

@@ -1,6 +1,7 @@
 /**
  * Checks bulk-import batches (#26) without a database: `npm run content:check -- <file or folder> …`.
- * A folder means every .json file in it; an empty folder is fine (nothing to check).
+ * A folder means every .json file in it and in its subfolders (drafts are kept one folder per series);
+ * an empty folder is fine (nothing to check).
  * Same rules as the Studio's Import page, against the concepts and formats in the content files.
  * Concepts made only in the Studio aren't known here: add them to the batch, or use Check in the
  * Studio. Exits non-zero if any batch can't be imported.
@@ -37,14 +38,12 @@ if (useDb && !process.env.DATABASE_URL) {
   console.error("--db needs DATABASE_URL");
   process.exit(2);
 }
-const files = args.flatMap((a) =>
-  statSync(a, { throwIfNoEntry: false })?.isDirectory()
-    ? readdirSync(a)
-        .filter((f) => f.endsWith(".json"))
-        .sort()
-        .map((f) => join(a, f))
-    : [a],
-);
+/** every .json file in a folder and its subfolders (one per series, e.g. ddia/day-01.json), in name order */
+const jsonFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true })
+    .sort((x, y) => x.name.localeCompare(y.name))
+    .flatMap((e) => (e.isDirectory() ? jsonFiles(join(dir, e.name)) : e.name.endsWith(".json") ? [join(dir, e.name)] : []));
+const files = args.flatMap((a) => (statSync(a, { throwIfNoEntry: false })?.isDirectory() ? jsonFiles(a) : [a]));
 if (!files.length) console.log("No batches to check.");
 const seed = seedCatalog();
 const results = checkBatchFiles(

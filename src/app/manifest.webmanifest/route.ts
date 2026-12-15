@@ -1,7 +1,12 @@
 import type { MetadataRoute } from "next";
 
-export default function manifest(): MetadataRoute.Manifest {
-  return {
+/**
+ * The app's install manifest, at the same URL Next's manifest file convention used. A route (linked
+ * from the root layout's metadata) instead of src/app/manifest.ts, because the file convention is
+ * added to every page and /discreet needs its own manifest (src/app/discreet/manifest.webmanifest).
+ */
+export function GET() {
+  const manifest: MetadataRoute.Manifest = {
     name: "LearnAgram",
     short_name: "LearnAgram",
     description: "Learn software engineering and JEE Physics one swipe at a time.",
@@ -17,4 +22,5 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
     ],
   };
+  return Response.json(manifest, { headers: { "Content-Type": "application/manifest+json" } });
 }

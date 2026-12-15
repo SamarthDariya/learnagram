@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   applicationName: "LearnAgram",
   appleWebApp: { capable: true, title: "LearnAgram", statusBarStyle: "black-translucent" },
   icons: { icon: "/icon.svg", apple: "/pwa-icon/180" },
+  manifest: "/manifest.webmanifest",
 };
 
 export const viewport: Viewport = {

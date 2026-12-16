@@ -16,6 +16,11 @@ export default function TermsPage() {
           The content is for learning. We review it, but it can contain mistakes or be out of date. Check important details before relying on
           them at work.
         </li>
+        <li>
+          Finance posts explain how markets, investing and tax work. They are general education, not investment, tax or legal advice, and
+          they don&apos;t recommend buying or selling anything. Tax rules change; check the current rules or ask a registered adviser before
+          you act.
+        </li>
       </ul>
 
       <h2>Your account</h2>

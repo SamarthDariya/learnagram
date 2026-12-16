@@ -78,7 +78,7 @@ export const userSettings = pgTable("user_settings", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   onboarded: boolean("onboarded").notNull().default(false),
-  /** "se" or "jee" */
+  /** a track id from src/content/topics.ts: "se", "jee" or "finance" */
   track: text("track").notNull().default("se"),
   level: smallint("level").notNull().default(1),
   /** concepts per day; null = no limit */

@@ -90,9 +90,12 @@ Read this file before changing architecture, adding dependencies or adding infra
   - **Incidents and case studies retell public write-ups in our own words** and must link the source (`source.url`, https).
     Every number and timeline beat must match the source; don't copy text from it.
   - Software engineering posts follow "AI generates, humans curate": the owner reviews them in the PR preview before merging.
-- **Tracks:** `se` (software engineering) and `jee` (JEE Class 12, Physics first). Each topic belongs to a track (`src/content/topics.ts`);
+- **Tracks:** `se` (software engineering), `jee` (JEE Class 12, Physics first) and `finance`. Each topic belongs to a track (`src/content/topics.ts`);
   the user's `track` is a synced setting, and "For you", Explore and Progress show only that track. JEE posts live in `src/content/jee-physics.ts`,
   their diagrams in `src/visuals/physics.tsx`.
+  - `finance` (Finance & Investing, India): content only, written as import batches (`content-drafts/varsity/`, one file per topic).
+    Zerodha Varsity is the syllabus and a "Read more" pointer, never a text to copy (its pages forbid reproduction): original wording
+    and examples, facts checked against SEBI/NSE/RBI/PFRDA/Income Tax sources. Education only, no buy/sell advice (`/terms` says so).
 - **Long term:** move hosting from Vercel to **AWS**. Every decision must keep that move cheap.
 
 ## Portability rules (stay ready to move to AWS)

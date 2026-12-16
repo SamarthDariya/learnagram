@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { studio, type ImportReport } from "./api";
+import { studio, type BulkPublishResult, type ImportReport } from "./api";
 
 const ACTION_LABEL = { create: "New draft", update: "Update draft", skip: "Skipped" } as const;
 const ACTION_STYLE = { create: "bg-good/20 text-good", update: "bg-accent/20 text-accent", skip: "bg-surface-2 text-muted" } as const;
 
 /**
  * Bulk import (#26): paste or open a batch file, check it, then import. Posts become drafts;
- * nothing is published from here. Format: src/content/importBatch.ts.
+ * after the import, "Publish" sends the ready ones through the posts list's bulk publish (same
+ * checks as the editor). Format: src/content/importBatch.ts.
  */
 export function StudioImport() {
   const [text, setText] = useState("");
@@ -19,12 +20,14 @@ export function StudioImport() {
   const [busy, setBusy] = useState(false);
   // also replace drafts changed in the Studio since their import (published posts never are)
   const [replace, setReplace] = useState(false);
+  const [published, setPublished] = useState<{ ok: number; failed: Extract<BulkPublishResult, { ok: false }>[] } | null>(null);
 
   const reset = (v: string) => {
     setText(v);
     setReport(null);
     setProblems([]);
     setDone(false);
+    setPublished(null);
   };
 
   const run = async (write: boolean) => {
@@ -45,6 +48,35 @@ export function StudioImport() {
     setProblems([]);
     setReport(r.data.report);
     setDone(r.data.written);
+    setPublished(null);
+  };
+
+  // the imported posts that passed every check: publish them as saved, in chunks the API takes
+  const ready = done && report ? report.posts.filter((p) => p.action !== "skip" && p.notReady.length === 0).map((p) => p.id) : [];
+  const publishReady = async () => {
+    setBusy(true);
+    const list = await studio.list();
+    if (!list.ok) {
+      setBusy(false);
+      return setPublished({ ok: 0, failed: [{ id: "", ok: false, problems: list.problems.length ? list.problems : [list.error] }] });
+    }
+    const wanted = new Set(ready);
+    const items = list.data.posts.filter((p) => wanted.has(p.id) && (p.status === "draft" || p.status === "in_review")).map((p) => ({ id: p.id, base: p.updatedAt }));
+    let ok = 0;
+    const failed: Extract<BulkPublishResult, { ok: false }>[] = [];
+    for (let i = 0; i < items.length; i += 100) {
+      const r = await studio.publishMany(items.slice(i, i + 100));
+      if (!r.ok) {
+        failed.push({ id: "", ok: false, problems: r.problems.length ? r.problems : [r.error] });
+        break;
+      }
+      for (const x of r.data.results) {
+        if (x.ok) ok++;
+        else failed.push(x);
+      }
+    }
+    setBusy(false);
+    setPublished({ ok, failed });
   };
 
   const counts = report && {
@@ -68,8 +100,8 @@ export function StudioImport() {
         <h1 className="w-full text-2xl font-bold">Import a batch</h1>
       </div>
       <p className="mt-2 text-sm text-muted">
-        A JSON file with a <code>series</code> name, <code>concepts</code> and <code>posts</code> (the same fields as the editor). A batch can only update what its own series imported. Every post becomes a <strong>draft</strong>; you review and publish them
-        from the posts list. Importing a fixed batch again updates its drafts, unless they were published or changed here since (tick the box below to replace changed drafts too).
+        A JSON file with a <code>series</code> name, <code>concepts</code> and <code>posts</code> (the same fields as the editor). A batch can only update what its own series imported. Every post becomes a <strong>draft</strong>; after importing you can publish the ready
+        ones here, or review them from the posts list first. Importing a fixed batch again updates its drafts, unless they were published or changed here since (tick the box below to replace changed drafts too).
       </p>
 
       <div className="mt-4 grid gap-2">
@@ -146,8 +178,33 @@ export function StudioImport() {
             {counts.create} new, {counts.update} updated, {counts.skip} skipped
             {counts.concepts ? `, ${counts.concepts} new concept${counts.concepts === 1 ? "" : "s"}` : ""}
             {counts.paths ? `, ${counts.paths} path${counts.paths === 1 ? "" : "s"}` : ""}.
-            {done && " They're drafts: review and publish them from the posts list."}
+            {done && " They're drafts: publish the ready ones below, or review them from the posts list first."}
           </p>
+          {ready.length > 0 && !published && (
+            <button type="button" onClick={publishReady} disabled={busy} className="brand-gradient mt-3 rounded-full px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+              {busy ? "Publishing…" : `Publish ${ready.length} ready post${ready.length === 1 ? "" : "s"}`}
+            </button>
+          )}
+          {published && (
+            <div className="mt-3 rounded-xl border border-line bg-surface p-3 text-sm" role="status">
+              {published.ok > 0 && (
+                <p className="text-good">
+                  Published {published.ok} post{published.ok === 1 ? "" : "s"}. Readers see {published.ok === 1 ? "it" : "them"} within about a minute.
+                </p>
+              )}
+              {published.ok === 0 && published.failed.length === 0 && <p className="text-muted">Nothing to publish: these posts are already published or changed state since the import.</p>}
+              {published.failed.length > 0 && (
+                <ul className="mt-1 list-disc pl-5 text-xs text-bad">
+                  {published.failed.map((f, i) => (
+                    <li key={i}>
+                      {f.id && <span className="font-mono">{f.id}: </span>}
+                      {f.problems.join("; ")}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           {report.joins.posts.length + report.joins.concepts.length + report.joins.paths.length > 0 && (
             <div className="mt-3 rounded-xl border border-line bg-surface p-3 text-xs text-muted">
               <p className="font-semibold text-fg">

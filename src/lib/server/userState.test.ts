@@ -117,10 +117,12 @@ run("user state persistence", () => {
     expect(loaded.resetAt).toBeGreaterThan(0);
   });
 
-  it("keeps every track, including finance", async () => {
+  it("keeps every track, including finance and ai", async () => {
     const db = getDb();
-    const before = await loadUserState(db, userId);
-    await saveUserState(db, userId, { ...before, track: "finance", settingsChangedAt: before.settingsChangedAt + 1 });
-    expect((await loadUserState(db, userId)).track).toBe("finance");
+    for (const track of ["finance", "ai"] as const) {
+      const before = await loadUserState(db, userId);
+      await saveUserState(db, userId, { ...before, track, settingsChangedAt: before.settingsChangedAt + 1 });
+      expect((await loadUserState(db, userId)).track).toBe(track);
+    }
   });
 });

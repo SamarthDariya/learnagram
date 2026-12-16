@@ -5,6 +5,7 @@ import { learningDays, userConcepts, userSettings } from "@/db/schema";
 import type { Difficulty, TopicId } from "@/content/types";
 import { mergeStates } from "../merge";
 import { DEFAULT_STATE, type UserState } from "../state";
+import { parseTrack } from "./contentInput";
 
 /** Either the database or an open transaction. */
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -49,7 +50,7 @@ export async function loadUserState(db: Executor, userId: string): Promise<UserS
   };
   if (settings) {
     state.onboarded = settings.onboarded;
-    state.track = settings.track === "jee" ? "jee" : "se";
+    state.track = parseTrack(settings.track) ?? "se";
     state.level = settings.level as Difficulty;
     state.dailyGoal = settings.dailyGoal;
     state.interests = settings.interests as TopicId[];

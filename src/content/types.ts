@@ -1,5 +1,5 @@
 /** A separate feed for a different audience. Users pick one at onboarding and can switch in Progress. */
-export type TrackId = "se" | "jee";
+export type TrackId = "se" | "jee" | "finance";
 
 export type TopicId =
   // software engineering
@@ -14,9 +14,17 @@ export type TopicId =
   | "electrostatics"
   | "current-electricity"
   | "magnetism"
-  | "optics";
+  | "optics"
+  // Finance and investing (India)
+  | "markets"
+  | "stock-analysis"
+  | "derivatives"
+  | "personal-finance"
+  | "money-tax"
+  | "fixed-income"
+  | "risk-psychology";
 
-/** SE: beginner / intermediate / advanced. JEE: NCERT basics / JEE Main / JEE Advanced. */
+/** SE: beginner / intermediate / advanced. JEE: NCERT basics / JEE Main / JEE Advanced. Finance: new / investing / trading. */
 export type Difficulty = 1 | 2 | 3;
 
 export interface Topic {
@@ -88,7 +96,7 @@ export interface MediaItem {
  *   Creator: who made a post or path. LearnAgram itself is the "official" creator.
  */
 
-export type SubjectId = "software" | "physics";
+export type SubjectId = "software" | "physics" | "money";
 
 export interface Subject {
   id: SubjectId;

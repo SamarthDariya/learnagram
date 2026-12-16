@@ -13,4 +13,11 @@ export const TOPIC_COLOR: Record<TopicId, string> = {
   "current-electricity": "#4ade80",
   magnetism: "#f87171",
   optics: "#22d3ee",
+  markets: "#60a5fa",
+  "stock-analysis": "#2dd4bf",
+  derivatives: "#c084fc",
+  "personal-finance": "#f472b6",
+  "money-tax": "#fbbf24",
+  "fixed-income": "#eab308",
+  "risk-psychology": "#fb7185",
 };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PATHS, topicById, topicsIn, trackOfTopic } from "@/content/topics";
+import { PATHS, topicById, topicsIn, trackById, trackOfTopic } from "@/content/topics";
 import type { TopicId } from "@/content/types";
 import type { FeedMode } from "@/lib/feed";
 import { searchPosts, type SearchHit } from "@/lib/content";
@@ -58,7 +58,7 @@ export function ExploreView({
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={state.track === "jee" ? "Search, like Gauss or capacitor" : "Search concepts or topics, like caching"}
+            placeholder={trackById(state.track).searchHint}
             className="w-full bg-transparent text-base outline-none placeholder:text-muted"
             type="search"
             enterKeyHint="search"

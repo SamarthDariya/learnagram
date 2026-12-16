@@ -6,6 +6,8 @@ export interface Track {
   emoji: string;
   blurb: string;
   levels: Record<Difficulty, { label: string; desc: string }>;
+  /** placeholder for Explore's search box */
+  searchHint: string;
 }
 
 export const TRACKS: Track[] = [
@@ -19,6 +21,7 @@ export const TRACKS: Track[] = [
       2: { label: "Intermediate", desc: "I ship production code" },
       3: { label: "Advanced", desc: "I design systems" },
     },
+    searchHint: "Search concepts or topics, like caching",
   },
   {
     id: "jee",
@@ -30,6 +33,19 @@ export const TRACKS: Track[] = [
       2: { label: "JEE Main", desc: "Done NCERT, solving Main questions" },
       3: { label: "JEE Advanced", desc: "Going for Advanced-level problems" },
     },
+    searchHint: "Search, like Gauss or capacitor",
+  },
+  {
+    id: "finance",
+    name: "Finance & Investing",
+    emoji: "📈",
+    blurb: "Stock markets, mutual funds, tax, options",
+    levels: {
+      1: { label: "New to money", desc: "I haven't invested yet" },
+      2: { label: "Investor", desc: "I invest in stocks or mutual funds" },
+      3: { label: "Trader", desc: "I analyse companies or trade F&O" },
+    },
+    searchHint: "Search, like IPO or mutual fund",
   },
 ];
 
@@ -39,6 +55,7 @@ export const trackById = (id: TrackId) => TRACKS.find((t) => t.id === id) ?? TRA
 export const SUBJECTS: Subject[] = [
   { id: "software", track: "se", name: "Software Engineering", emoji: "💻" },
   { id: "physics", track: "jee", name: "Physics", emoji: "⚛️" },
+  { id: "money", track: "finance", name: "Finance", emoji: "📈" },
 ];
 export const subjectById = (id: SubjectId) => SUBJECTS.find((s) => s.id === id);
 
@@ -54,6 +71,13 @@ export const TOPICS: Topic[] = [
   { id: "current-electricity", track: "jee", subject: "physics", name: "Current Electricity", emoji: "🔋", blurb: "Drift, Ohm, Kirchhoff, bridges" },
   { id: "magnetism", track: "jee", subject: "physics", name: "Magnetism & EMI", emoji: "🧲", blurb: "Lorentz force, Faraday, Lenz" },
   { id: "optics", track: "jee", subject: "physics", name: "Optics", emoji: "🔦", blurb: "Refraction, TIR, lenses" },
+  { id: "markets", track: "finance", subject: "money", name: "Stock Markets", emoji: "🏛️", blurb: "Exchanges, IPOs, indices, trading" },
+  { id: "stock-analysis", track: "finance", subject: "money", name: "Analysing Stocks", emoji: "🔍", blurb: "Financial statements, ratios, charts" },
+  { id: "derivatives", track: "finance", subject: "money", name: "Futures & Options", emoji: "⚖️", blurb: "Futures, options, margins, strategies" },
+  { id: "personal-finance", track: "finance", subject: "money", name: "Personal Finance", emoji: "🐷", blurb: "Mutual funds, insurance, retirement" },
+  { id: "money-tax", track: "finance", subject: "money", name: "Tax", emoji: "🧾", blurb: "Capital gains, trading income, filing" },
+  { id: "fixed-income", track: "finance", subject: "money", name: "Bonds & Commodities", emoji: "🪙", blurb: "Bonds, government securities, gold, currency" },
+  { id: "risk-psychology", track: "finance", subject: "money", name: "Risk & Mindset", emoji: "🧭", blurb: "Position sizing, diversification, biases" },
 ];
 
 export const topicById = (id: string) => TOPICS.find((t) => t.id === id);

@@ -152,6 +152,46 @@ describe("concepts and posts", () => {
     expect(check([...head, { ...long, code: long.code.split("\n").slice(0, 15).join("\n") + "\n" }, list("Complexity"), { type: "takeaway" }])).toEqual([]);
   });
 
+  it("takes papers as the summary, the problem, the key idea, results, limits, then the takeaway, with a source", () => {
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === "paper-explained");
+    const source = { title: "Attention Is All You Need", url: "https://arxiv.org/abs/1706.03762" };
+    const check = (blocks: Post["blocks"], src: Post["source"] | null = source) => postProblems({ ...base, templateId: "paper-explained", source: src ?? undefined, blocks }, template);
+    const text = (label: string) => ({ type: "text" as const, label, body: "One step." });
+    const stats = { type: "stats" as const, label: "Results", items: [{ value: "28.4", label: "BLEU" }, { value: "3.5 days", label: "training" }] };
+    const limits = { type: "list" as const, label: "Limits", items: ["Quadratic in length", "Needs lots of data"] };
+    const ok: Post["blocks"] = [{ type: "summary", label: "In short" }, text("The problem"), text("The key idea"), text("Step 2"), stats, limits, { type: "takeaway" }];
+    expect(check(ok)).toEqual([]);
+    expect(check(ok, null)).toContainEqual(expect.stringContaining("must link their source"));
+    expect(check([{ type: "summary", label: "In short" }, text("The problem"), stats, limits, { type: "takeaway" }])).toContainEqual(expect.stringContaining('"text" block (The key idea)'));
+  });
+
+  it("takes math intuition as the intuition, formula, parts, worked example, an optional why, then the takeaway", () => {
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === "math-intuition");
+    const check = (blocks: Post["blocks"]) => postProblems({ ...base, templateId: "math-intuition", blocks }, template);
+    const code = (label: string) => ({ type: "code" as const, label, language: "text", code: "softmax(x)_i = e^x_i / sum_j e^x_j" });
+    const parts = { type: "list" as const, label: "What each part means", items: ["e^x makes every score positive", "the sum makes them add to 1"] };
+    const head: Post["blocks"] = [{ type: "summary", label: "The intuition" }, code("The formula"), parts, code("Worked example")];
+    expect(check([...head, { type: "takeaway" }])).toEqual([]);
+    expect(check([...head, { type: "text", label: "Why it matters", body: "Every classifier ends with it." }, { type: "takeaway" }])).toEqual([]);
+    expect(check([head[0], head[1], head[2], { type: "takeaway" }])).toContainEqual(expect.stringContaining('"code" block (Worked example)'));
+  });
+
+  it("takes model walkthroughs as the big picture, at least two stages, optional code and comparison, failure modes, then the takeaway", () => {
+    const base = POSTS.find((p) => p.templateId === "concept")!;
+    const template = TEMPLATES.find((t) => t.id === "model-walkthrough");
+    const check = (blocks: Post["blocks"]) => postProblems({ ...base, templateId: "model-walkthrough", blocks }, template);
+    const stage = (label: string) => ({ type: "text" as const, label, body: "Takes vectors in, hands vectors on." });
+    const wrong = { type: "list" as const, label: "Where it goes wrong", items: ["Stale index", "Wrong chunk size"] };
+    const compare = { type: "compare" as const, label: "Training vs inference", sides: [{ name: "Training", points: ["all tokens at once"] }, { name: "Inference", points: ["one token at a time"] }] };
+    const code = { type: "code" as const, label: "In code", language: "python", code: "y = model(x)" };
+    const big: Post["blocks"] = [{ type: "summary", label: "The big picture" }];
+    expect(check([...big, stage("Embed"), stage("Retrieve"), wrong, { type: "takeaway" }])).toEqual([]);
+    expect(check([...big, stage("Embed"), stage("Retrieve"), stage("Generate"), code, compare, wrong, { type: "takeaway" }])).toEqual([]);
+    expect(check([...big, stage("Embed"), wrong, { type: "takeaway" }])).toContainEqual(expect.stringContaining("needs at least 2"));
+  });
+
   it("limits every format's code slides to one phone screen", () => {
     for (const t of TEMPLATES) for (const s of t.slots) if (s.type === "code") expect([t.id, s.label, s.maxLines]).toEqual([t.id, s.label, CODE_MAX_LINES]);
     const base = POSTS.find((p) => p.templateId === "concept")!;

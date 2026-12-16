@@ -79,7 +79,9 @@ Read this file before changing architecture, adding dependencies or adding infra
   `deep-dive` (a short summary, then as many short text slides as needed, at most 10 lines each), `incident`, `case-study`, `spot-the-bug`, `versus`, and for system design interview problems `interview-problem` (the ask,
     requirements, an optional estimate, entities and API, at least two design slides, what each level shows) and `design-options`
     (one deep dive: the problem, then at least two options from weakest to best, optionally compared), and for DSA
-    `dsa-problem` (the problem, brute force, the insight, solution code, an optional trace, complexity, optional similar problems) (`src/content/templates.ts`,
+    `dsa-problem` (the problem, brute force, the insight, solution code, an optional trace, complexity, optional similar problems), and for AI/ML
+    `paper-explained` (in short, the problem, the key idea, results, limits; source required), `math-intuition` (intuition, formula, what each
+    part means, worked example) and `model-walkthrough` (big picture, at least two stages, optional code and training-vs-inference, failure modes) (`src/content/templates.ts`,
     synced to the DB by the seed); a repeated slot can require a minimum (`minRepeat`); every code slide is at most 15 lines (`CODE_MAX_LINES`); a new
   format is a new template, and only a new block **type** needs renderer code (`Post.tsx`, `ConceptDetail.tsx`).
   - `postProblems` in `src/content/postRules.ts` is **the one validator** (template slots, item counts, lengths, quiz, source,
@@ -90,12 +92,15 @@ Read this file before changing architecture, adding dependencies or adding infra
   - **Incidents and case studies retell public write-ups in our own words** and must link the source (`source.url`, https).
     Every number and timeline beat must match the source; don't copy text from it.
   - Software engineering posts follow "AI generates, humans curate": the owner reviews them in the PR preview before merging.
-- **Tracks:** `se` (software engineering), `jee` (JEE Class 12, Physics first) and `finance`. Each topic belongs to a track (`src/content/topics.ts`);
+- **Tracks:** `se` (software engineering), `jee` (JEE Class 12, Physics first), `finance` and `ai` (AI & Machine Learning). Each topic belongs to a track (`src/content/topics.ts`);
   the user's `track` is a synced setting, and "For you", Explore and Progress show only that track. JEE posts live in `src/content/jee-physics.ts`,
   their diagrams in `src/visuals/physics.tsx`.
   - `finance` (Finance & Investing, India): content only, written as import batches (`content-drafts/varsity/`, one file per topic).
     Zerodha Varsity is the syllabus and a "Read more" pointer, never a text to copy (its pages forbid reproduction): original wording
     and examples, facts checked against SEBI/NSE/RBI/PFRDA/Income Tax sources. Education only, no buy/sell advice (`/terms` says so).
+  - `ai` (AI & Machine Learning): content only, written as import batches (`content-drafts/ai/`, one file per topic; ids `ai-…`,
+    paths `ai-path-…`). Topics: math for ML, machine learning, deep learning, LLMs & transformers, AI engineering, MLOps.
+    Papers and docs are explained in our own words; `paper-explained` posts link the paper and quote its numbers exactly.
 - **Long term:** move hosting from Vercel to **AWS**. Every decision must keep that move cheap.
 
 ## Portability rules (stay ready to move to AWS)
@@ -129,6 +134,9 @@ The app must run unchanged as a plain Node.js container. Vercel is only where it
 - **AI generates, humans curate.** No unreviewed AI content gets published.
   Exception (owner's decision, 2026-12-07): JEE posts ship after Claude's own checks and are fixed from user reports ("Report a mistake",
   listed by `npm run metrics`). Every number in a JEE post must be recomputed in `src/content/jee-physics.test.ts`.
+  Same exception for the `ai` track (owner's decision, 2026-12-16): its batches are published without the owner reading them,
+  after `content:check` passes and Claude has recomputed every number and run every code example; they're fixed from user reports.
+  The Import page's "Publish N ready posts" publishes a batch's ready drafts in one go (same checks as the editor).
 - **Phone first.** Test on phone-sized screens (about 360–390px wide) and respect safe-area insets.
 
 ## Content loading rules

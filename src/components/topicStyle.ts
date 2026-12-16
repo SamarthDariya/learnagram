@@ -20,4 +20,10 @@ export const TOPIC_COLOR: Record<TopicId, string> = {
   "money-tax": "#fb923c",
   "fixed-income": "#facc15",
   "risk-psychology": "#f87171",
+  "ml-math": "#38bdf8",
+  "ml-basics": "#34d399",
+  "deep-learning": "#c084fc",
+  llms: "#f472b6",
+  "ai-engineering": "#fbbf24",
+  mlops: "#fb923c",
 };

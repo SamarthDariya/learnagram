@@ -47,6 +47,18 @@ export const TRACKS: Track[] = [
     },
     searchHint: "Search, like IPO or mutual fund",
   },
+  {
+    id: "ai",
+    name: "AI & Machine Learning",
+    emoji: "🤖",
+    blurb: "ML basics, deep learning, LLMs, building with AI",
+    levels: {
+      1: { label: "Curious", desc: "I use AI tools and want to know how they work" },
+      2: { label: "Builder", desc: "I build apps on top of models" },
+      3: { label: "ML engineer", desc: "I train, tune or serve models" },
+    },
+    searchHint: "Search, like attention or RAG",
+  },
 ];
 
 export const trackById = (id: TrackId) => TRACKS.find((t) => t.id === id) ?? TRACKS[0];
@@ -56,6 +68,7 @@ export const SUBJECTS: Subject[] = [
   { id: "software", track: "se", name: "Software Engineering", emoji: "💻" },
   { id: "physics", track: "jee", name: "Physics", emoji: "⚛️" },
   { id: "money", track: "finance", name: "Finance", emoji: "📈" },
+  { id: "ai", track: "ai", name: "AI & ML", emoji: "🤖" },
 ];
 export const subjectById = (id: SubjectId) => SUBJECTS.find((s) => s.id === id);
 
@@ -78,6 +91,12 @@ export const TOPICS: Topic[] = [
   { id: "money-tax", track: "finance", subject: "money", name: "Tax", emoji: "🧾", blurb: "Capital gains, trading income, filing" },
   { id: "fixed-income", track: "finance", subject: "money", name: "Bonds & Commodities", emoji: "🪙", blurb: "Bonds, government securities, gold, currency" },
   { id: "risk-psychology", track: "finance", subject: "money", name: "Risk & Mindset", emoji: "🧭", blurb: "Position sizing, diversification, biases" },
+  { id: "ml-math", track: "ai", subject: "ai", name: "Math for ML", emoji: "📐", blurb: "Vectors, gradients, probability" },
+  { id: "ml-basics", track: "ai", subject: "ai", name: "Machine Learning", emoji: "📊", blurb: "Regression, trees, overfitting, evaluation" },
+  { id: "deep-learning", track: "ai", subject: "ai", name: "Deep Learning", emoji: "🧠", blurb: "Neural nets, backprop, CNNs, training tricks" },
+  { id: "llms", track: "ai", subject: "ai", name: "LLMs & Transformers", emoji: "💬", blurb: "Tokens, attention, pretraining, fine-tuning" },
+  { id: "ai-engineering", track: "ai", subject: "ai", name: "AI Engineering", emoji: "🛠️", blurb: "Prompting, RAG, agents, evals" },
+  { id: "mlops", track: "ai", subject: "ai", name: "MLOps & Serving", emoji: "🚀", blurb: "Deploying, scaling and monitoring models" },
 ];
 
 export const topicById = (id: string) => TOPICS.find((t) => t.id === id);

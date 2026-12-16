@@ -16,8 +16,8 @@ export const TOPIC_COLOR: Record<TopicId, string> = {
   markets: "#60a5fa",
   "stock-analysis": "#2dd4bf",
   derivatives: "#c084fc",
-  "personal-finance": "#f472b6",
-  "money-tax": "#fbbf24",
-  "fixed-income": "#eab308",
-  "risk-psychology": "#fb7185",
+  "personal-finance": "#4ade80",
+  "money-tax": "#fb923c",
+  "fixed-income": "#facc15",
+  "risk-psychology": "#f87171",
 };

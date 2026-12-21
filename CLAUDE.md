@@ -79,7 +79,7 @@ Read this file before changing architecture, adding dependencies or adding infra
     gitignored `.env.import.local`; publishing is recorded as the first `ADMIN_EMAILS` user, or `--as <email>`.
     **Read `docs/publishing-content.md` before uploading content** (setup, procedure, which tracks need the owner's review);
     always dry-run first and ask the owner before `--write`.
-  - AI-drafted batches go in `content-drafts/`, one folder per series (e.g. `content-drafts/ddia/day-01.json`; see `example-batch.json`);
+  - AI-drafted batches go in `content-drafts/`, one folder per series, named by topic, new ones in `not-imported/` and live ones in `imported/` (e.g. `content-drafts/ddia/imported/storage-engines.json`; see `example-batch.json`);
     `npm run content:check -- <files or folder>` (folders include subfolders) checks them
     without a database, and CI checks every file there. Real-world stories still need their source checked by a person.
 - **Blocks and formats (#11):** a post is cover (hook) → ordered `blocks` (one slide each) → quick check. A format is a

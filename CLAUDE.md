@@ -71,6 +71,12 @@ Read this file before changing architecture, adding dependencies or adding infra
   - A batch can also carry `paths` (id, name, topic, description, ordered `postIds`): saved in the `paths` table,
     replaced whole on the next import, listed in Explore after the code's paths (`src/content/topics.ts`) with only their
     published posts. An import can't take a code path's id. Paths are served at once (the import forgets the content cache).
+  - **From the terminal:** `npm run content:import -- <files or folders>` runs the Import page's Check against
+    `DATABASE_URL` (dry run); `--write` imports (one transaction per file, name order, stops at the first refusal) and moves
+    each file from `not-imported/` to `imported/`; `--publish` then publishes the ready posts like "Publish N ready posts",
+    but only `ai` and `jee` posts unless the owner adds `--reviewed` after reading the drafts. Same `importBatch`/`publishMany`
+    as the Studio (`scripts/importBatch.ts`, pure parts in `src/lib/importCli.ts`). The production URL goes in the
+    gitignored `.env.import.local`; publishing is recorded as the first `ADMIN_EMAILS` user, or `--as <email>`.
   - AI-drafted batches go in `content-drafts/`, one folder per series (e.g. `content-drafts/ddia/day-01.json`; see `example-batch.json`);
     `npm run content:check -- <files or folder>` (folders include subfolders) checks them
     without a database, and CI checks every file there. Real-world stories still need their source checked by a person.

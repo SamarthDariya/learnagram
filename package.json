@@ -15,6 +15,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "content:seed": "tsx --conditions=react-server scripts/seedContent.ts",
     "content:check": "tsx --conditions=react-server scripts/checkBatch.ts",
+    "content:import": "tsx --conditions=react-server --env-file-if-exists=.env.import.local scripts/importBatch.ts",
     "db:studio": "drizzle-kit studio",
     "metrics": "tsx scripts/metrics.ts",
     "test": "vitest run"

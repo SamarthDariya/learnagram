@@ -38,7 +38,7 @@ if (useDb && !process.env.DATABASE_URL) {
   console.error("--db needs DATABASE_URL");
   process.exit(2);
 }
-/** every .json file in a folder and its subfolders (one per series, e.g. ddia/day-01.json), in name order */
+/** every .json file in a folder and its subfolders (one per series, e.g. ddia/imported/storage-engines.json), in name order */
 const jsonFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true })
     .sort((x, y) => x.name.localeCompare(y.name))

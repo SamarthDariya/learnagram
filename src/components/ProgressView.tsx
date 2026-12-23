@@ -58,7 +58,11 @@ export function ProgressView({ active, onReview }: { active: boolean; onReview: 
           </div>
           <p className="mt-3 text-sm text-muted">
             {accuracy !== null ? `Quick-check accuracy: ${accuracy}%. ` : ""}
-            {due > 0 ? `${due} concept${due === 1 ? "" : "s"} due for review.` : "No reviews due right now."}
+            {summary?.offline
+              ? `You're offline. Due reviews saved on this phone: ${due}.`
+              : due > 0
+                ? `${due} concept${due === 1 ? "" : "s"} due for review.`
+                : "No reviews due right now."}
           </p>
           {due > 0 && (
             <button onClick={onReview} className="brand-gradient mt-3 w-full rounded-full py-3 font-semibold text-white">

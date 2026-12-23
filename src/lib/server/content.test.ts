@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { CONCEPTS, POSTS } from "@/content/catalog";
 import { PATHS, trackOfTopic } from "@/content/topics";
 import type { SceneId } from "@/content/types";
-import type { FeedInput } from "@/lib/feed";
+import { feedInputFrom, type FeedInput } from "@/lib/feed";
+import { DEFAULT_STATE } from "@/lib/state";
 import { SCENE_GROUP } from "@/visuals/registry";
 import { feedPage, getPosts, indexCatalog, overlaySeed, PAGE_SIZE, search, seedCatalog, summary } from "./content";
 import { parseFeedRequest } from "./contentInput";
@@ -79,6 +80,37 @@ describe("feed pages", () => {
     const page = feedPage(ix, { kind: "path", pathId: path.id }, fresh(trackOfTopic(path.topic)), 1, 0);
     expect(page.items.map((i) => i.post.id)).toEqual(path.postIds);
     expect(page.next).toBeNull();
+  });
+});
+
+describe("review session", () => {
+  const withQuiz = (track: FeedInput["track"]) => ix.main.filter((p) => p.question && trackOfTopic(p.topic) === track).map((p) => p.conceptId);
+
+  it("holds only the track's due reviews, in the order sent, and matches the count in Progress", () => {
+    const due = [...withQuiz("se").slice(0, 12).reverse(), withQuiz("jee")[0], "no-such-concept"];
+    const input = { ...fresh("se"), seen: due, due };
+    const first = feedPage(ix, { kind: "review" }, input, 1, 0);
+    const second = feedPage(ix, { kind: "review" }, input, 1, first.next!);
+    const items = [...first.items, ...second.items];
+    expect(items.map((i) => i.post.conceptId)).toEqual(due.slice(0, 12));
+    expect(items.every((i) => i.review)).toBe(true);
+    expect(second.next).toBeNull();
+    expect(first.total).toBe(summary(ix, "se", due, due).due);
+  });
+
+  it("is empty when nothing is due", () => {
+    expect(feedPage(ix, { kind: "review" }, fresh("se"), 1, 0)).toEqual({ items: [], total: 0, next: null });
+  });
+
+  it("sends the most overdue concepts first and leaves out those not due yet", () => {
+    const p = (due: number) => ({ firstSeen: 1, lastSeen: 1, timesSeen: 1, box: 1, due });
+    const state = { ...DEFAULT_STATE, progress: { b: p(200), later: p(900), a: p(100) } };
+    expect(feedInputFrom(state, 500).due).toEqual(["a", "b"]);
+  });
+
+  it("is accepted by the feed API", () => {
+    const req = parseFeedRequest({ mode: { kind: "review", startedAt: 5 }, input: fresh("se"), seed: 1, offset: 0 });
+    expect(req?.mode).toEqual({ kind: "review" });
   });
 });
 

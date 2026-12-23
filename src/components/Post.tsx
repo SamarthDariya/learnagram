@@ -27,6 +27,7 @@ export function Post({
   firstPost,
   onMore,
   onKnown,
+  onAnswer,
   toast,
 }: {
   post: PostView;
@@ -35,6 +36,8 @@ export function Post({
   firstPost: boolean;
   onMore: () => void;
   onKnown: () => void;
+  /** the quick check was answered (already recorded in the store) */
+  onAnswer?: (correct: boolean) => void;
   toast: (msg: string) => void;
 }) {
   const { state, toggleBookmark, markSeen, recordAnswer } = useStore();
@@ -203,7 +206,10 @@ export function Post({
                 active={onScreen && slide === i}
                 review={review}
                 firstPost={firstPost}
-                onAnswer={(ok) => recordAnswer(post.conceptId, ok)}
+                onAnswer={(ok) => {
+                  recordAnswer(post.conceptId, ok);
+                  onAnswer?.(ok);
+                }}
               />
             </section>
           ))}

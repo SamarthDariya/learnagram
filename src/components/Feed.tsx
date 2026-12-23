@@ -37,6 +37,8 @@ export function Feed({
   const [offline, setOffline] = useState(false);
   /** bumped for every new feed so answers for an old one are ignored */
   const feedId = useRef(0);
+  /** this feed's quick-check answers by post id, for the review session's score */
+  const [answers, setAnswers] = useState<Record<string, boolean>>({});
   /** What the server orders the feed by, taken once when the feed starts and sent with every
    *  page, so pages line up even as the user's progress changes while they swipe. */
   const snapshot = useRef<FeedInput | null>(null);
@@ -54,6 +56,7 @@ export function Feed({
     snapshot.current = input;
     loadingPage.current = true;
     setItems(null);
+    setAnswers({});
     setFailed(false);
     setOffline(false);
     fetchFeedPage(mode, input, seed, 0).then((page) => {
@@ -154,6 +157,9 @@ export function Feed({
   const streak = computeStreak(state.days);
   const pct = goal ? Math.min(100, Math.round((todayCount / goal) * 100)) : 100;
   const isPath = mode.kind === "path";
+  const isReview = mode.kind === "review";
+  const answered = Object.keys(answers).length;
+  const right = Object.values(answers).filter(Boolean).length;
 
   return (
     <div className="flex h-full flex-col">
@@ -192,7 +198,7 @@ export function Feed({
             <Post
               post={it.post}
               review={it.review}
-              step={isPath ? { index: i, total: all.length } : undefined}
+              step={isPath || isReview ? { index: i, total: isReview ? total : all.length } : undefined}
               firstPost={i === 0 && !scrolled}
               toast={toast}
               onMore={() => {
@@ -204,6 +210,8 @@ export function Feed({
                 toast("Got it. We'll show this one less often.");
                 scrollBy(1);
               }}
+              // the first answer counts
+              onAnswer={(ok) => setAnswers((a) => (it.post.id in a ? a : { ...a, [it.post.id]: ok }))}
             />
           </div>
         ))}
@@ -231,7 +239,27 @@ export function Feed({
           </section>
         )}
 
-        {items && !more && (
+        {items && !more && isReview && !(offline && total === 0) && (
+          <section className="flex h-full snap-start flex-col items-center justify-center gap-4 px-8 text-center">
+            <div className="text-5xl">{answered ? "🧠" : "✨"}</div>
+            <h2 className="text-2xl font-bold">{answered ? `${right} of ${answered} right` : total ? "Nothing answered yet" : "No reviews due"}</h2>
+            <p className="text-muted">
+              {total === 0
+                ? "You're up to date. Reviews come back a few days after you learn something."
+                : answered < total
+                  ? `You skipped ${total - answered} of ${total}. Swipe back up to answer, or leave them for next time.`
+                  : right === answered
+                    ? "All reviews done. These will come back later, further apart."
+                    : "All reviews done. The ones you missed come back tomorrow."}
+            </p>
+            {offline && <p className="text-sm text-muted">You&apos;re offline, so this only covers posts saved on this phone.</p>}
+            <button onClick={onBackToDiscover} className="brand-gradient w-full max-w-xs rounded-full py-3 font-semibold text-white">
+              Back to For you
+            </button>
+          </section>
+        )}
+
+        {items && !more && !(isReview && !(offline && total === 0)) && (
           <section className="flex h-full snap-start flex-col items-center justify-center gap-4 px-8 text-center">
             <div className="text-5xl">{offline ? "📴" : isPath ? "🏁" : "✨"}</div>
             <h2 className="text-2xl font-bold">{offline ? "You're offline" : isPath ? "Path complete!" : "You're all caught up"}</h2>

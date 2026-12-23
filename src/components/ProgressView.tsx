@@ -11,7 +11,7 @@ import { TOPIC_COLOR } from "./topicStyle";
 const GOAL_OPTIONS: (number | null)[] = [5, 10, 20, null];
 
 /** Lightweight progress, not an LMS dashboard (PRD §11). */
-export function ProgressView({ active }: { active: boolean }) {
+export function ProgressView({ active, onReview }: { active: boolean; onReview: () => void }) {
   const { state, updateSettings, reset, clearLocal } = useStore();
   const account = useAccount();
   const signedIn = account.status === "authenticated";
@@ -58,8 +58,13 @@ export function ProgressView({ active }: { active: boolean }) {
           </div>
           <p className="mt-3 text-sm text-muted">
             {accuracy !== null ? `Quick-check accuracy: ${accuracy}%. ` : ""}
-            {due > 0 ? `${due} concept${due === 1 ? "" : "s"} due for review in your feed.` : "No reviews due right now."}
+            {due > 0 ? `${due} concept${due === 1 ? "" : "s"} due for review.` : "No reviews due right now."}
           </p>
+          {due > 0 && (
+            <button onClick={onReview} className="brand-gradient mt-3 w-full rounded-full py-3 font-semibold text-white">
+              Review now ({due})
+            </button>
+          )}
         </div>
 
         <div className="rounded-2xl border border-line bg-surface p-4">

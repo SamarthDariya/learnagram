@@ -84,7 +84,7 @@ export function AppShell() {
       />
     ),
     saved: <SavedView onOpenConcept={setSheetId} />,
-    progress: <ProgressView active={tab === "progress"} />,
+    progress: <ProgressView active={tab === "progress"} onReview={() => openFeed({ kind: "review", startedAt: Date.now() })} />,
   };
 
   return (

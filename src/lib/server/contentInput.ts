@@ -22,6 +22,8 @@ export function parseMode(v: unknown): FeedMode | null {
   switch (v.kind) {
     case "discover":
       return { kind: "discover" };
+    case "review":
+      return { kind: "review" };
     case "format":
       // any well-formed template id; an unknown one just gives an empty feed
       return isId(v.format) ? { kind: "format", format: v.format } : null;

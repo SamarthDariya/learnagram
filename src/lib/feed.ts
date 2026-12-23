@@ -16,6 +16,8 @@ export type FeedMode =
   /** `name` and `postIds` come from Explore's list, for the header and for opening the path offline;
    *  the server uses its own copy of the path */
   | { kind: "path"; pathId: string; name?: string; postIds?: string[] }
+  /** only the reviews due in the user's track; `startedAt` makes every session a new feed on the phone */
+  | { kind: "review"; startedAt?: number }
   /** one post, by post id */
   | { kind: "single"; postId: string };
 
@@ -49,7 +51,7 @@ export interface FeedInput {
   seen: string[];
   /** concepts marked "I know this" */
   known: string[];
-  /** concepts with a review due now */
+  /** concepts with a review due now, most overdue first */
   due: string[];
 }
 
@@ -62,6 +64,7 @@ export function feedInputFrom(state: UserState, now = Date.now()): FeedInput {
     known: state.known,
     due: Object.entries(state.progress)
       .filter(([, p]) => p.due !== undefined && p.due <= now)
+      .sort(([, a], [, b]) => a.due! - b.due!)
       .map(([id]) => id),
   };
 }
@@ -98,6 +101,15 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
   let pool = all.filter((c) => trackOfTopic(c.topic) === input.track);
   if (mode.kind === "topic") pool = all.filter((c) => c.topic === mode.topic);
   if (mode.kind === "format") pool = pool.filter((c) => c.format.id === mode.format);
+
+  // A review session: nothing but the due reviews, in the order the phone sent them.
+  if (mode.kind === "review") {
+    const byConcept = new Map(pool.filter((c) => c.question).map((c) => [c.conceptId, c]));
+    return input.due
+      .map((id) => byConcept.get(id))
+      .filter((c): c is PostView => !!c)
+      .map((post) => ({ post, review: true }));
+  }
 
   // Spaced repetition: concepts with a quick-check that are due come back.
   const reviews = pool.filter((c) => c.question && due.has(c.conceptId));
@@ -156,6 +168,7 @@ export function mixFormats(items: FeedItem[]): FeedItem[] {
 /** Header title. A single post's title comes from the post itself once it has loaded. */
 export function feedTitle(mode: FeedMode, first?: PostView) {
   if (mode.kind === "discover") return "For you";
+  if (mode.kind === "review") return "Review";
   if (mode.kind === "format") return first ? `${first.format.emoji} ${first.format.plural}` : "";
   if (mode.kind === "path") return mode.name ?? PATHS.find((p) => p.id === mode.pathId)?.name ?? "Path";
   if (mode.kind === "single") return first?.title ?? "";

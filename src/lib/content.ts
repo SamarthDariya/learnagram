@@ -73,6 +73,18 @@ export interface FeedPage {
   offline?: boolean;
 }
 
+/** The feed built from the posts saved on this phone. */
+function cachedFeed(mode: FeedMode, input: FeedInput, seed: number): FeedItem[] {
+  // one post per concept, like the server's feed (paths and single posts name posts directly)
+  let pool = [...cache().values()];
+  if (mode.kind !== "path" && mode.kind !== "single") {
+    const byConcept = new Map<string, PostView>();
+    for (const p of pool) if (!byConcept.has(p.conceptId)) byConcept.set(p.conceptId, p);
+    pool = [...byConcept.values()];
+  }
+  return buildFeed(mode, input, seed, pool);
+}
+
 export async function fetchFeedPage(mode: FeedMode, input: FeedInput, seed: number, offset: number): Promise<FeedPage> {
   try {
     const page = await json<FeedPage>("/api/content/feed", post({ mode, input, seed, offset }));
@@ -81,14 +93,7 @@ export async function fetchFeedPage(mode: FeedMode, input: FeedInput, seed: numb
   } catch {
     // Offline: the same ordering over whatever posts this phone already has.
     if (offset > 0) return { items: [], total: offset, next: null, offline: true };
-    // one post per concept, like the server's feed (paths and single posts name posts directly)
-    let pool = [...cache().values()];
-    if (mode.kind !== "path" && mode.kind !== "single") {
-      const byConcept = new Map<string, PostView>();
-      for (const p of pool) if (!byConcept.has(p.conceptId)) byConcept.set(p.conceptId, p);
-      pool = [...byConcept.values()];
-    }
-    const items = buildFeed(mode, input, seed, pool);
+    const items = cachedFeed(mode, input, seed);
     return { items, total: items.length, next: null, offline: true };
   }
 }
@@ -157,9 +162,14 @@ export interface Summary {
   pathList?: PathCard[];
   formats: (FormatCard & { count: number })[];
   due: number;
+  /** the last answer from the server, except `due`: that counts the reviews saved on this phone */
+  offline?: boolean;
 }
 
-/** Topic counts and reviews due. Falls back to the last answer when offline. */
+/**
+ * Topic counts and reviews due. Offline: the last counts, and the due reviews saved on this
+ * phone, because those are the ones a review session can show.
+ */
 export async function fetchSummary(input: FeedInput): Promise<Summary | null> {
   const key = `learnagram:summary:v3:${input.track}`;
   try {
@@ -173,7 +183,8 @@ export async function fetchSummary(input: FeedInput): Promise<Summary | null> {
   } catch {
     try {
       const raw = localStorage.getItem(key);
-      return raw ? (JSON.parse(raw) as Summary) : null;
+      if (!raw) return null;
+      return { ...(JSON.parse(raw) as Summary), due: cachedFeed({ kind: "review" }, input, 0).length, offline: true };
     } catch {
       return null;
     }

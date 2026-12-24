@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchFeedPage } from "@/lib/content";
 import { feedInputFrom, feedTitle, type FeedInput, type FeedItem, type FeedMode } from "@/lib/feed";
+import { addAnswer, reviewResult, type ReviewAnswers } from "@/lib/review";
 import { computeStreak, todayKey, useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { GoogleButton, SignInTerms, useAccount } from "./Account";
@@ -38,7 +39,7 @@ export function Feed({
   /** bumped for every new feed so answers for an old one are ignored */
   const feedId = useRef(0);
   /** this feed's quick-check answers by post id, for the review session's score */
-  const [answers, setAnswers] = useState<Record<string, boolean>>({});
+  const [answers, setAnswers] = useState<ReviewAnswers>({});
   /** What the server orders the feed by, taken once when the feed starts and sent with every
    *  page, so pages line up even as the user's progress changes while they swipe. */
   const snapshot = useRef<FeedInput | null>(null);
@@ -158,8 +159,11 @@ export function Feed({
   const pct = goal ? Math.min(100, Math.round((todayCount / goal) * 100)) : 100;
   const isPath = mode.kind === "path";
   const isReview = mode.kind === "review";
-  const answered = Object.keys(answers).length;
-  const right = Object.values(answers).filter(Boolean).length;
+  const result = reviewResult(answers, total);
+  /** Which card closes the feed, once everything is loaded. A review session gets its score,
+   *  unless the phone is offline with nothing saved: then the usual "You're offline" card. */
+  const nothingSaved = offline && total === 0;
+  const endCard = !items || more ? null : isReview && !nothingSaved ? "review" : "feed";
 
   return (
     <div className="flex h-full flex-col">
@@ -210,8 +214,7 @@ export function Feed({
                 toast("Got it. We'll show this one less often.");
                 scrollBy(1);
               }}
-              // the first answer counts
-              onAnswer={(ok) => setAnswers((a) => (it.post.id in a ? a : { ...a, [it.post.id]: ok }))}
+              onAnswer={(ok) => setAnswers((a) => addAnswer(a, it.post.id, ok))}
             />
           </div>
         ))}
@@ -239,19 +242,11 @@ export function Feed({
           </section>
         )}
 
-        {items && !more && isReview && !(offline && total === 0) && (
+        {endCard === "review" && (
           <section className="flex h-full snap-start flex-col items-center justify-center gap-4 px-8 text-center">
-            <div className="text-5xl">{answered ? "🧠" : "✨"}</div>
-            <h2 className="text-2xl font-bold">{answered ? `${right} of ${answered} right` : total ? "Nothing answered yet" : "No reviews due"}</h2>
-            <p className="text-muted">
-              {total === 0
-                ? "You're up to date. Reviews come back a few days after you learn something."
-                : answered < total
-                  ? `You skipped ${total - answered} of ${total}. Swipe back up to answer, or leave them for next time.`
-                  : right === answered
-                    ? "All reviews done. These will come back later, further apart."
-                    : "All reviews done. The ones you missed come back tomorrow."}
-            </p>
+            <div className="text-5xl">{result.answered ? "🧠" : "✨"}</div>
+            <h2 className="text-2xl font-bold">{result.title}</h2>
+            <p className="text-muted">{result.text}</p>
             {offline && <p className="text-sm text-muted">You&apos;re offline, so this only covers posts saved on this phone.</p>}
             <button onClick={onBackToDiscover} className="brand-gradient w-full max-w-xs rounded-full py-3 font-semibold text-white">
               Back to For you
@@ -259,7 +254,7 @@ export function Feed({
           </section>
         )}
 
-        {items && !more && !(isReview && !(offline && total === 0)) && (
+        {endCard === "feed" && (
           <section className="flex h-full snap-start flex-col items-center justify-center gap-4 px-8 text-center">
             <div className="text-5xl">{offline ? "📴" : isPath ? "🏁" : "✨"}</div>
             <h2 className="text-2xl font-bold">{offline ? "You're offline" : isPath ? "Path complete!" : "You're all caught up"}</h2>

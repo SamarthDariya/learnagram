@@ -5,7 +5,7 @@ import type { SceneId } from "@/content/types";
 import { feedInputFrom, type FeedInput } from "@/lib/feed";
 import { DEFAULT_STATE } from "@/lib/state";
 import { SCENE_GROUP } from "@/visuals/registry";
-import { feedPage, getPosts, indexCatalog, overlaySeed, PAGE_SIZE, search, seedCatalog, summary } from "./content";
+import { feedPage, getPosts, indexCatalog, overlaySeed, PAGE_SIZE, publishedTracks, search, seedCatalog, summary } from "./content";
 import { parseFeedRequest } from "./contentInput";
 
 const ix = indexCatalog(seedCatalog());
@@ -111,6 +111,30 @@ describe("review session", () => {
   it("is accepted by the feed API", () => {
     const req = parseFeedRequest({ mode: { kind: "review", startedAt: 5 }, input: fresh("se"), seed: 1, offset: 0 });
     expect(req?.mode).toEqual({ kind: "review" });
+  });
+});
+
+describe("tracks, topics and formats with nothing published", () => {
+  const { posts, ...rest } = seedCatalog();
+  const trackOf = (conceptId: string) => trackOfTopic(CONCEPTS.find((c) => c.id === conceptId)!.topic);
+  /** JEE has concepts, but its posts are all drafts */
+  const noJee = indexCatalog({ ...rest, posts: posts.map((p) => (trackOf(p.conceptId) === "jee" ? { ...p, status: "draft" as const } : p)) });
+
+  it("lists only tracks with a published post", () => {
+    expect(publishedTracks(ix)).toEqual(expect.arrayContaining(["se", "jee"]));
+    expect(publishedTracks(noJee)).toContain("se");
+    expect(publishedTracks(noJee)).not.toContain("jee");
+  });
+
+  it("marks their empty feeds as unpublished", () => {
+    for (const mode of [{ kind: "discover" }, { kind: "topic", topic: "electrostatics" }, { kind: "format", format: "concept" }] as const)
+      expect(feedPage(noJee, mode, fresh("jee"), 1, 0), mode.kind).toEqual({ items: [], total: 0, next: null, unpublished: true });
+  });
+
+  it("doesn't mark a feed that is empty because the user knows everything in it", () => {
+    const known = CONCEPTS.filter((c) => trackOfTopic(c.topic) === "jee").map((c) => c.id);
+    expect(feedPage(ix, { kind: "discover" }, { ...fresh("jee"), seen: known, known }, 1, 0)).toEqual({ items: [], total: 0, next: null });
+    expect(feedPage(ix, { kind: "discover" }, fresh("jee"), 1, 0)).not.toHaveProperty("unpublished");
   });
 });
 

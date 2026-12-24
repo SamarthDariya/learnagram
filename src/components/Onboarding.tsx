@@ -4,6 +4,7 @@ import { useState } from "react";
 import { topicsIn, trackById, TRACKS } from "@/content/topics";
 import type { Difficulty, TopicId, TrackId } from "@/content/types";
 import { useStore } from "@/lib/store";
+import { usePublishedTracks } from "./usePublishedTracks";
 
 const SOON = [
   { label: "JEE Maths", emoji: "📐" },
@@ -24,6 +25,7 @@ export function Onboarding() {
   const [track, setTrack] = useState<TrackId>("se");
   const [interests, setInterests] = useState<TopicId[]>([]);
   const [level, setLevel] = useState<Difficulty>(1);
+  const isPublished = usePublishedTracks();
   const levels = trackById(track).levels;
 
   const option = (selected: boolean) =>
@@ -48,7 +50,8 @@ export function Onboarding() {
             {TRACKS.map((t) => (
               <button
                 key={t.id}
-                className={option(false)}
+                disabled={!isPublished(t.id)}
+                className={`${option(false)} disabled:opacity-40`}
                 onClick={() => {
                   setTrack(t.id);
                   setInterests([]);
@@ -58,6 +61,7 @@ export function Onboarding() {
                 <div>
                   <span className="mr-2">{t.emoji}</span>
                   <span className="font-semibold">{t.name}</span>
+                  {!isPublished(t.id) && <span className="float-right text-xs text-muted">Soon</span>}
                 </div>
                 <div className="mt-0.5 text-sm text-muted">{t.blurb}</div>
               </button>

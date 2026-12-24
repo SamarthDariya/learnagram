@@ -73,6 +73,7 @@ export function AppShell() {
         mode={mode}
         onBackToDiscover={() => setMode({ kind: "discover" })}
         onExplore={() => setTab("explore")}
+        onChooseTrack={() => setTab("progress")}
         onOpenConcept={setSheetId}
         toast={toast}
       />

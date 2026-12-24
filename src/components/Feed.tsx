@@ -14,12 +14,15 @@ export function Feed({
   mode,
   onBackToDiscover,
   onExplore,
+  onChooseTrack,
   onOpenConcept,
   toast,
 }: {
   mode: FeedMode;
   onBackToDiscover: () => void;
   onExplore: () => void;
+  /** opens the screen with the track setting */
+  onChooseTrack: () => void;
   onOpenConcept: (id: string) => void;
   toast: (msg: string) => void;
 }) {
@@ -36,6 +39,8 @@ export function Feed({
   const [failed, setFailed] = useState(false);
   /** the first page came from posts cached on this phone because the server couldn't be reached */
   const [offline, setOffline] = useState(false);
+  /** nothing is published for this feed yet, so it is empty for everyone */
+  const [unpublished, setUnpublished] = useState(false);
   /** bumped for every new feed so answers for an old one are ignored */
   const feedId = useRef(0);
   /** this feed's quick-check answers by post id, for the review session's score */
@@ -60,6 +65,7 @@ export function Feed({
     setAnswers({});
     setFailed(false);
     setOffline(false);
+    setUnpublished(false);
     fetchFeedPage(mode, input, seed, 0).then((page) => {
       if (id !== feedId.current) return;
       loadingPage.current = false;
@@ -71,6 +77,7 @@ export function Feed({
       }
       startIndex.current = start;
       setOffline(!!page.offline);
+      setUnpublished(!!page.unpublished);
       setTotal(page.total);
       setNext(page.next);
       setItems(page.items);
@@ -163,6 +170,8 @@ export function Feed({
   /** Which card closes the feed, once everything is loaded. A review session gets its score,
    *  unless the phone is offline with nothing saved: then the usual "You're offline" card. */
   const nothingSaved = offline && total === 0;
+  /** the whole track is empty, so there is nothing to explore either */
+  const emptyTrack = unpublished && mode.kind === "discover";
   const endCard = !items || more ? null : isReview && !nothingSaved ? "review" : "feed";
 
   return (
@@ -256,23 +265,27 @@ export function Feed({
 
         {endCard === "feed" && (
           <section className="flex h-full snap-start flex-col items-center justify-center gap-4 px-8 text-center">
-            <div className="text-5xl">{offline ? "📴" : isPath ? "🏁" : "✨"}</div>
-            <h2 className="text-2xl font-bold">{offline ? "You're offline" : isPath ? "Path complete!" : "You're all caught up"}</h2>
+            <div className="text-5xl">{offline ? "📴" : unpublished ? "🌱" : isPath ? "🏁" : "✨"}</div>
+            <h2 className="text-2xl font-bold">{offline ? "You're offline" : unpublished ? `No posts ${emptyTrack ? "in this track" : "here"} yet` : isPath ? "Path complete!" : "You're all caught up"}</h2>
             <p className="text-muted">
               {offline
                 ? total === 0
                   ? "No posts are saved on this phone yet. Connect to the internet to load some."
                   : `That's the ${total} post${total === 1 ? "" : "s"} saved on this phone. Connect to the internet for more.`
+                : unpublished
+                  ? emptyTrack
+                    ? "We're still writing them. Pick another track under Settings in Progress."
+                    : "We're still writing them. Try another topic for now."
                 : total === 0
                   ? "Nothing new here right now. You've learned or marked everything in this feed."
                   : `You went through ${total} concept${total === 1 ? "" : "s"}. Come back tomorrow for reviews, or keep exploring.`}
             </p>
             <div className="flex w-full max-w-xs flex-col gap-2">
-              <button onClick={onExplore} className="brand-gradient rounded-full py-3 font-semibold text-white">
-                Explore topics
+              <button onClick={emptyTrack ? onChooseTrack : onExplore} className="brand-gradient rounded-full py-3 font-semibold text-white">
+                {emptyTrack ? "Choose another track" : "Explore topics"}
               </button>
               <button onClick={() => setSeed((s) => s + 1)} className="rounded-full border border-line py-3 font-medium">
-                {offline ? "Try again" : "Shuffle and go again"}
+                {offline || unpublished ? "Try again" : "Shuffle and go again"}
               </button>
             </div>
             {account.status === "unauthenticated" && total > 0 && (

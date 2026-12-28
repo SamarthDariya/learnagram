@@ -15,7 +15,7 @@ export default function PrivacyPage() {
       <h2>If you don&apos;t sign in</h2>
       <ul>
         <li>
-          Your progress, bookmarks and settings are stored in your browser on this device. To pick your next posts, the app sends our server your
+          Your progress, bookmarks, settings and the learning paths you opened are stored in your browser on this device. To pick your next posts, the app sends our server your
           track, level and which posts you&apos;ve seen or have due for review. The server uses this to answer and doesn&apos;t store it.
         </li>
         <li>

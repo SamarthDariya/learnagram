@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Difficulty, TopicId, TrackId } from "@/content/types";
 import { mergeStates } from "./merge";
+import { forgetOpenedPaths } from "./openedPaths";
 import { DEFAULT_STATE, type ConceptProgress, type UserState } from "./state";
 import { resumeTracking, track } from "./track";
 
@@ -180,8 +181,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const mergeRemote = useCallback((remote: UserState) => setState((s) => mergeStates(s, remote)), []);
 
-  const reset = useCallback(() => setState({ ...DEFAULT_STATE, resetAt: Date.now() }), []);
-  const clearLocal = useCallback(() => setState({ ...DEFAULT_STATE }), []);
+  const reset = useCallback(() => {
+    forgetOpenedPaths();
+    setState({ ...DEFAULT_STATE, resetAt: Date.now() });
+  }, []);
+  const clearLocal = useCallback(() => {
+    forgetOpenedPaths();
+    setState({ ...DEFAULT_STATE });
+  }, []);
 
   const api = useMemo<StoreApi>(
     () => ({ state, hydrated, completeOnboarding, updateSettings, markSeen, toggleBookmark, markKnown, recordAnswer, mergeRemote, reset, clearLocal }),

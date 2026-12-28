@@ -69,6 +69,8 @@ export interface FeedPage {
   items: FeedItem[];
   total: number;
   next: number | null;
+  /** nothing is published for this track, topic or format yet */
+  unpublished?: boolean;
   /** built from cached posts because the server couldn't be reached */
   offline?: boolean;
 }
@@ -95,6 +97,16 @@ export async function fetchFeedPage(mode: FeedMode, input: FeedInput, seed: numb
     if (offset > 0) return { items: [], total: offset, next: null, offline: true };
     const items = cachedFeed(mode, input, seed);
     return { items, total: items.length, next: null, offline: true };
+  }
+}
+
+/** Tracks with published posts, or null when that isn't known (offline, or an answer that can't be right). */
+export async function fetchPublishedTracks(): Promise<TrackId[] | null> {
+  try {
+    const { tracks } = await json<{ tracks: TrackId[] }>("/api/content/tracks");
+    return tracks.length ? tracks : null;
+  } catch {
+    return null;
   }
 }
 

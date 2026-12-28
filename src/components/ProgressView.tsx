@@ -5,6 +5,7 @@ import type { Difficulty } from "@/content/types";
 import { computeStreak, todayKey, useStore } from "@/lib/store";
 import { deleteAccountAndSignOut, GoogleButton, SignInTerms, signOutAndClear, useAccount } from "./Account";
 import { FlameIcon } from "./icons";
+import { usePublishedTracks } from "./usePublishedTracks";
 import { useSummary } from "./useSummary";
 import { TOPIC_COLOR } from "./topicStyle";
 
@@ -22,6 +23,7 @@ export function ProgressView({ active, onReview }: { active: boolean; onReview: 
   const accuracy = answered.length ? Math.round((answered.filter((p) => p.lastCorrect).length / answered.length) * 100) : null;
   const summary = useSummary(active);
   const due = summary?.due ?? 0;
+  const isPublished = usePublishedTracks(active);
 
   // last 7 days strip
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -99,7 +101,8 @@ export function ProgressView({ active, onReview }: { active: boolean; onReview: 
           <p className="mb-3 text-sm font-semibold">Settings</p>
           <p className="mb-2 text-xs text-muted">Learning</p>
           <div className="mb-4 flex flex-wrap gap-2">
-            {TRACKS.map((t) => (
+            {/* the chosen track stays listed even while it has no posts */}
+            {TRACKS.filter((t) => t.id === state.track || isPublished(t.id)).map((t) => (
               <Chip key={t.id} on={state.track === t.id} onClick={() => updateSettings({ track: t.id })}>
                 {t.emoji} {t.name}
               </Chip>

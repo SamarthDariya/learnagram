@@ -1,6 +1,6 @@
 import "server-only";
 import * as seed from "@/content/catalog";
-import { PATHS, TOPICS, topicById, trackOfTopic } from "@/content/topics";
+import { PATHS, TOPICS, topicById, TRACKS, trackOfTopic } from "@/content/topics";
 import type { Concept, CreatorCard, FormatCard, LearningPath, PathCard, Post, PostTemplate, PostView, TopicId, TrackId } from "@/content/types";
 import { getDb, isDbConfigured } from "@/db";
 import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "@/lib/feed";
@@ -152,6 +152,8 @@ export interface FeedPage {
   total: number;
   /** offset of the next page, or null when this was the last */
   next: number | null;
+  /** nothing is published for this track, topic or format yet (rather than: the user has finished it) */
+  unpublished?: boolean;
 }
 
 /**
@@ -165,7 +167,22 @@ export function feedPage(ix: ContentIndex, mode: FeedMode, input: FeedInput, see
   const size = mode.kind === "path" ? all.length : Math.min(Math.max(1, limit), MAX_PAGE);
   const items = all.slice(offset, offset + size);
   const end = offset + items.length;
-  return { items, total: all.length, next: end < all.length ? end : null };
+  const page = { items, total: all.length, next: end < all.length ? end : null };
+  return !all.length && !hasPublished(ix, mode, input.track) ? { ...page, unpublished: true } : page;
+}
+
+/** Does a "For you", topic or format feed have any published posts at all, whatever the user has done? */
+function hasPublished(ix: ContentIndex, mode: FeedMode, track: TrackId): boolean {
+  if (mode.kind === "discover") return ix.main.some((v) => trackOfTopic(v.topic) === track);
+  if (mode.kind === "topic") return ix.main.some((v) => v.topic === mode.topic);
+  if (mode.kind === "format") return ix.main.some((v) => trackOfTopic(v.topic) === track && v.format.id === mode.format);
+  return true;
+}
+
+/** Tracks with at least one published post, in the order of TRACKS. */
+export function publishedTracks(ix: ContentIndex): TrackId[] {
+  const live = new Set(ix.main.map((v) => trackOfTopic(v.topic)));
+  return TRACKS.map((t) => t.id).filter((id) => live.has(id));
 }
 
 /** Explore search results: just what the result row shows. */

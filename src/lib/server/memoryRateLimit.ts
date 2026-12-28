@@ -38,10 +38,11 @@ export function memoryRateLimiter(limit: Limit, maxKeys = 10_000) {
 /**
  * Requests to /api/content/* per IP, all endpoints together. One active reader makes about 2 to 4 a minute
  * (a feed page per 10 posts, a summary per minute on Explore or Progress, now and then a
- * search or a sheet), so 300 a minute leaves room for roughly 75 or more people reading at the
- * same time behind one school, office or mobile carrier address.
+ * search or a sheet), so this leaves room for a few hundred people behind one school, office or
+ * mobile carrier address, including a class opening the app at once. The window is short so that
+ * one heavy client can't lock out the others on its address for more than a minute.
  */
-export const CONTENT_LIMIT: Limit = { max: 3000, windowMs: 10 * 60_000 };
+export const CONTENT_LIMIT: Limit = { max: 1000, windowMs: 60_000 };
 
 // on globalThis because each route can be bundled with its own copy of this module
 const shared = globalThis as unknown as { __contentLimiter?: ReturnType<typeof memoryRateLimiter> };

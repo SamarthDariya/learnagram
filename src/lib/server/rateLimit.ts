@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac } from "node:crypto";
+import { isIPv6 } from "node:net";
 import { lt, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import type { DB } from "@/db";
@@ -52,7 +53,8 @@ export async function hitRateLimit(
 }
 
 export function tooManyRequests(retryAfterSec: number) {
-  return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(retryAfterSec) } });
+  // no-store: one caller's refusal must never be cached and served to others
+  return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(retryAfterSec), "Cache-Control": "no-store" } });
 }
 
 /**
@@ -66,7 +68,27 @@ export function clientIp(req: Request): string {
   return last || req.headers.get("x-real-ip") || "unknown";
 }
 
+/**
+ * The part of an address that identifies one connection. An IPv6 customer gets a whole /64
+ * network, so counting single addresses would let one client start afresh with every request.
+ * IPv4 (also when written as ::ffff:1.2.3.4) is used as it is.
+ */
+export function ipNetwork(ip: string): string {
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (v4) return v4[1];
+  if (!isIPv6(ip)) return ip;
+  const [head, tail] = ip.split("%")[0].split("::");
+  const groups = head ? head.split(":") : [];
+  if (tail !== undefined) {
+    const end = tail ? tail.split(":") : [];
+    // a dotted IPv4 ending takes the place of two groups
+    const used = groups.length + end.length + (tail.includes(".") ? 1 : 0);
+    groups.push(...Array<string>(8 - used).fill("0"), ...end);
+  }
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+}
+
 /** Rate-limit key for the caller's IP. Only a keyed hash is stored, never the IP itself (see /privacy). */
 export function ipKey(req: Request): string {
-  return createHmac("sha256", process.env.AUTH_SECRET || "learnagram").update(clientIp(req)).digest("base64url").slice(0, 22);
+  return createHmac("sha256", process.env.AUTH_SECRET || "learnagram").update(ipNetwork(clientIp(req))).digest("base64url").slice(0, 22);
 }

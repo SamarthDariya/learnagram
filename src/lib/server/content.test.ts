@@ -237,6 +237,13 @@ describe("missed quick checks in For you", () => {
     expect(ids(input([withPrereq.conceptId]))).toEqual(ids({ ...input([withPrereq.conceptId]), missed: [] }));
   });
 
+  it("isn't crowded out by many newer misses in another track", () => {
+    const others = se.slice(0, 25).map((p) => p.conceptId);
+    expect(others.length).toBeGreaterThan(20);
+    const mixed = { ...input([withPrereq.conceptId]), missed: [...others, withPrereq.conceptId] };
+    expect(wholeFeed(mixed, 1).ids[0]).toBe(withPrereq.prerequisites![0]);
+  });
+
   it("sends concepts last answered wrong, most recent first, without those marked known", () => {
     const p = (due: number, lastCorrect?: boolean) => ({ firstSeen: 1, lastSeen: 1, timesSeen: 1, box: 0, due, lastCorrect });
     const state = { ...DEFAULT_STATE, known: ["known"], progress: { old: p(10, false), right: p(40, true), unanswered: p(50), recent: p(30, false), known: p(60, false) } };
@@ -307,7 +314,7 @@ describe("feed request validation", () => {
     expect(missed(["a", "Bad Id", "a", "b"])).toEqual(["a", "b"]);
     expect(missed()).toEqual([]);
     expect(missed("a")).toEqual([]);
-    expect(missed(Array.from({ length: 100 }, (_, i) => `c${i}`))).toHaveLength(MAX_MISSED);
+    expect(missed(Array.from({ length: MAX_MISSED + 50 }, (_, i) => `c${i}`))).toHaveLength(MAX_MISSED);
   });
 });
 

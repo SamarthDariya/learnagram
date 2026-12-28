@@ -60,7 +60,7 @@ describe("content endpoints", () => {
       expect(wait).toBeGreaterThan(0);
       expect(wait).toBeLessThanOrEqual(CONTENT_LIMIT.windowMs / 1000);
       // a refusal must not be cached and served to other people
-      expect(r.headers.get("Cache-Control")).toBeNull();
+      expect(r.headers.get("Cache-Control")).toBe("no-store");
     }
     expect(body.bodyUsed).toBe(false);
 

@@ -58,8 +58,10 @@ export interface FeedInput {
   missed?: string[];
 }
 
-/** How many missed concepts "For you" looks at: only recent gaps matter. */
-export const MAX_MISSED = 20;
+/** Missed concepts sent with a feed request. They cover every track, because the phone doesn't know a concept's track. */
+export const MAX_MISSED = 200;
+/** How many of the track's missed concepts "For you" looks at: only recent gaps matter. */
+const RECENT_MISSES = 20;
 /** Posts one missed concept can bring forward, and all of them together, so the feed stays varied. */
 const FILLERS_PER_MISS = 2;
 const MAX_FILLERS = 6;
@@ -166,9 +168,8 @@ function fillGapsFirst(ranked: PostView[], input: FeedInput, pool: PostView[], b
   const unseen = new Set(ranked.map((c) => c.id));
   const byConcept = new Map(pool.map((c) => [c.conceptId, c]));
   const fillers = new Set<PostView>();
-  for (const id of input.missed) {
-    const post = byConcept.get(id);
-    if (!post) continue;
+  const missed = input.missed.map((id) => byConcept.get(id)).filter((c) => !!c).slice(0, RECENT_MISSES);
+  for (const post of missed) {
     // prerequisites and related are post ids
     const related = (post.related ?? []).filter((r) => (byId.get(r)?.difficulty ?? 0) <= input.level + 1);
     const helpful = [...(post.prerequisites ?? []), ...related].filter((r) => unseen.has(r)).map((r) => byId.get(r)!);

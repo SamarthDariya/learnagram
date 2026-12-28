@@ -1,5 +1,6 @@
 import { PATHS, topicById, trackOfTopic } from "@/content/topics";
 import type { Difficulty, LearningPath, PostView, TopicId, TrackId } from "@/content/types";
+import { missedConcepts } from "./needsWork";
 import type { UserState } from "./state";
 
 /**
@@ -53,7 +54,17 @@ export interface FeedInput {
   known: string[];
   /** concepts with a review due now, most overdue first */
   due: string[];
+  /** concepts whose last quick check was wrong, most recent first (not sent by older versions of the app) */
+  missed?: string[];
 }
+
+/** Missed concepts sent with a feed request. They cover every track, because the phone doesn't know a concept's track. */
+export const MAX_MISSED = 200;
+/** How many of the track's missed concepts "For you" looks at: only recent gaps matter. */
+const RECENT_MISSES = 20;
+/** Posts one missed concept can bring forward, and all of them together, so the feed stays varied. */
+const FILLERS_PER_MISS = 2;
+const MAX_FILLERS = 6;
 
 export function feedInputFrom(state: UserState, now = Date.now()): FeedInput {
   return {
@@ -66,6 +77,7 @@ export function feedInputFrom(state: UserState, now = Date.now()): FeedInput {
       .filter(([, p]) => p.due !== undefined && p.due <= now)
       .sort(([, a], [, b]) => a.due! - b.due!)
       .map(([id]) => id),
+    missed: missedConcepts(state).slice(0, MAX_MISSED),
   };
 }
 
@@ -123,7 +135,8 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
   // Closest to the user's level first; within that, chosen interests first (discover only).
   const interests = new Set(mode.kind === "discover" ? input.interests : []);
   const rank = (c: PostView) => Math.abs(c.difficulty - input.level) * 2 + (interests.has(c.topic) ? 0 : 1);
-  const fresh = [...shuffle(atLevel, seed).sort((a, b) => rank(a) - rank(b)), ...shuffle(aboveLevel, seed)];
+  const ranked = [...shuffle(atLevel, seed).sort((a, b) => rank(a) - rank(b)), ...shuffle(aboveLevel, seed)];
+  const fresh = mode.kind === "discover" ? fillGapsFirst(ranked, input, pool, byId) : ranked;
 
   // Already-seen, not-known, not-due concepts go last so the feed never dead-ends.
   const seenAgain = shuffle(
@@ -143,6 +156,29 @@ export function buildFeed(mode: FeedMode, input: FeedInput, seed: number, all: P
   for (const c of seenAgain) out.push({ post: c, review: false });
   // applied to the whole feed, so a review can't sit next to a new post of the same format either
   return mixFormats(out);
+}
+
+/**
+ * After a missed quick check, the new posts that help most come first: the concept's
+ * prerequisites, then its related posts (those only up to just above the user's level).
+ * They alternate with the usual posts, and are capped, so a few misses don't take over the feed.
+ */
+function fillGapsFirst(ranked: PostView[], input: FeedInput, pool: PostView[], byId: Map<string, PostView>): PostView[] {
+  if (!input.missed?.length) return ranked;
+  const unseen = new Set(ranked.map((c) => c.id));
+  const byConcept = new Map(pool.map((c) => [c.conceptId, c]));
+  const fillers = new Set<PostView>();
+  const missed = input.missed.map((id) => byConcept.get(id)).filter((c) => !!c).slice(0, RECENT_MISSES);
+  for (const post of missed) {
+    // prerequisites and related are post ids
+    const related = (post.related ?? []).filter((r) => (byId.get(r)?.difficulty ?? 0) <= input.level + 1);
+    const helpful = [...(post.prerequisites ?? []), ...related].filter((r) => unseen.has(r)).map((r) => byId.get(r)!);
+    for (const c of helpful.filter((c) => !fillers.has(c)).slice(0, FILLERS_PER_MISS)) fillers.add(c);
+    if (fillers.size >= MAX_FILLERS) break;
+  }
+  const first = [...fillers].slice(0, MAX_FILLERS);
+  const rest = ranked.filter((c) => !first.includes(c));
+  return [...first.flatMap((c, i) => (rest[i] ? [c, rest[i]] : [c])), ...rest.slice(first.length)];
 }
 
 /**

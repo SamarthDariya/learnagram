@@ -3,7 +3,7 @@ import { like } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { getDb } from "@/db";
 import { rateLimits } from "@/db/schema";
-import { clientIp, hitRateLimit } from "./rateLimit";
+import { clientIp, hitRateLimit, ipKey, ipNetwork } from "./rateLimit";
 
 describe("clientIp", () => {
   const req = (h: Record<string, string>) => new Request("http://x", { headers: h });
@@ -14,6 +14,25 @@ describe("clientIp", () => {
   it("falls back to X-Real-IP, then a fixed key", () => {
     expect(clientIp(req({ "x-real-ip": "5.5.5.5" }))).toBe("5.5.5.5");
     expect(clientIp(req({}))).toBe("unknown");
+  });
+});
+
+describe("ipNetwork", () => {
+  it("keeps IPv4 and unknown callers as they are", () => {
+    for (const ip of ["1.2.3.4", "unknown", "not:an:ip"]) expect(ipNetwork(ip)).toBe(ip);
+    expect(ipNetwork("::ffff:1.2.3.4")).toBe("1.2.3.4");
+  });
+
+  it("treats every address of an IPv6 /64 as one caller, however it's written", () => {
+    const same = ["2001:db8:1:2::1", "2001:db8:1:2:ffff:1:2:3", "2001:0DB8:0001:0002:0:0:0:9", "2001:db8:1:2::"];
+    for (const ip of same) expect(ipNetwork(ip), ip).toBe("2001:db8:1:2::/64");
+    expect(ipNetwork("2001:db8:1:3::1")).toBe("2001:db8:1:3::/64");
+    expect(ipNetwork("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(ipNetwork("::1")).toBe("0:0:0:0::/64");
+    expect(ipNetwork("64:ff9b::1.2.3.4")).toBe("64:ff9b:0:0::/64");
+    const key = (ip: string) => ipKey(new Request("http://x", { headers: { "x-forwarded-for": ip } }));
+    expect(key(same[0])).toBe(key(same[1]));
+    expect(key(same[0])).not.toBe(key("2001:db8:1:3::1"));
   });
 });
 

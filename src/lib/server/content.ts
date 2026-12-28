@@ -185,6 +185,36 @@ export function publishedTracks(ix: ContentIndex): TrackId[] {
   return TRACKS.map((t) => t.id).filter((id) => live.has(id));
 }
 
+const MAX_SUGGESTED_PATHS = 2;
+
+/**
+ * Where a new learner could start: paths about their interests first, then those whose posts are
+ * closest to their level (a path's level is the average of its posts'), then the order they're
+ * listed in, which starts with the basics. The second suggestion covers another topic if it can.
+ */
+export function suggestPaths(ix: ContentIndex, { track, level, interests }: Pick<FeedInput, "track" | "level" | "interests">): PathCard[] {
+  const ranked = ix.paths
+    .filter((p) => trackOfTopic(p.topic) === track)
+    .map((p) => ({ p, posts: getPosts(ix, p.postIds) }))
+    .filter(({ posts }) => posts.length)
+    .map(({ p, posts }) => ({
+      card: pathCard(p, posts),
+      wanted: interests.includes(p.topic),
+      // in half steps, so a tiny difference in the average doesn't outweigh the order
+      gap: Math.round(Math.abs(posts.reduce((n, v) => n + v.difficulty, 0) / posts.length - level) * 2),
+    }))
+    .sort((a, b) => Number(b.wanted) - Number(a.wanted) || a.gap - b.gap);
+  const [first, ...rest] = ranked;
+  if (!first) return [];
+  const others = rest.filter((r) => r.card.topic !== first.card.topic);
+  // another topic, unless that means leaving the user's interests for it
+  const second = others.find((r) => r.wanted === first.wanted) ?? rest[0];
+  return [first, second].filter((r) => !!r).slice(0, MAX_SUGGESTED_PATHS).map((r) => r.card);
+}
+
+/** Only published post ids: the phone uses them to show the path offline. */
+const pathCard = (p: LearningPath, published: PostView[]): PathCard => ({ id: p.id, name: p.name, topic: p.topic, description: p.description, postIds: published.map((v) => v.id) });
+
 /** Explore search results: just what the result row shows. */
 export interface SearchHit {
   /** post id */
@@ -217,9 +247,20 @@ export interface Summary {
   formats: (FormatCard & { count: number })[];
   /** reviews due now in this track */
   due: number;
+  /** the missed concepts sent by the phone that are in this track, in the same order, with their post */
+  missed: MissedCard[];
 }
 
-export function summary(ix: ContentIndex, track: TrackId, seen: string[], due: string[]): Summary {
+/** One row of Progress's "Needs work" list. */
+export interface MissedCard {
+  /** post id */
+  id: string;
+  conceptId: string;
+  title: string;
+  topic: TopicId;
+}
+
+export function summary(ix: ContentIndex, track: TrackId, seen: string[], due: string[], missed: string[] = []): Summary {
   const seenSet = new Set(seen);
   const topics: Summary["topics"] = {};
   for (const t of TOPICS) if (t.track === track) topics[t.id] = { total: 0, done: 0 };
@@ -237,8 +278,7 @@ export function summary(ix: ContentIndex, track: TrackId, seen: string[], due: s
     if (!published.length) continue;
     const ids = published.map((v) => v.conceptId);
     paths[p.id] = { total: ids.length, done: ids.filter((id) => seenSet.has(id)).length };
-    // only published post ids: the phone uses them to show the path offline
-    pathList.push({ id: p.id, name: p.name, topic: p.topic, description: p.description, postIds: published.map((v) => v.id) });
+    pathList.push(pathCard(p, published));
   }
   const formats = new Map<string, FormatCard & { count: number }>();
   for (const v of ix.main) {
@@ -251,5 +291,10 @@ export function summary(ix: ContentIndex, track: TrackId, seen: string[], due: s
     const v = ix.mainByConcept.get(id);
     return v?.question && trackOfTopic(v.topic) === track;
   }).length;
-  return { topics, paths, pathList, formats: [...formats.values()].sort((a, b) => Number(a.id === "concept") - Number(b.id === "concept") || b.count - a.count), due: dueCount };
+  // without a question it could never be answered correctly, so it would stay listed for good
+  const missedCards = missed
+    .map((id) => ix.mainByConcept.get(id))
+    .filter((v): v is PostView => !!v?.question && trackOfTopic(v.topic) === track)
+    .map(({ id, conceptId, title, topic }) => ({ id, conceptId, title, topic }));
+  return { topics, paths, pathList, missed: missedCards, formats: [...formats.values()].sort((a, b) => Number(a.id === "concept") - Number(b.id === "concept") || b.count - a.count), due: dueCount };
 }

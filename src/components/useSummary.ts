@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { fetchSummary, type Summary } from "@/lib/content";
 import { feedInputFrom } from "@/lib/feed";
+import { missedConcepts } from "@/lib/needsWork";
 import { useStore } from "@/lib/store";
 
 /** Reviews become due as time passes, so refresh this often while the screen is open. */
@@ -26,7 +27,7 @@ export function useSummary(active: boolean): Summary | null {
   useEffect(() => {
     if (!active) return;
     let live = true;
-    fetchSummary(feedInputFrom(state)).then((value) => live && value && setSummary({ track, value }));
+    fetchSummary(feedInputFrom(state), missedConcepts(state)).then((value) => live && value && setSummary({ track, value }));
     return () => {
       live = false;
     };

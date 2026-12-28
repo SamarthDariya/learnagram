@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { FormatCard, PathCard, PostView, TopicId, TrackId } from "@/content/types";
+import type { Difficulty, FormatCard, PathCard, PostView, TopicId, TrackId } from "@/content/types";
 import { buildFeed, type FeedInput, type FeedItem, type FeedMode } from "./feed";
 
 /**
@@ -110,6 +110,15 @@ export async function fetchPublishedTracks(): Promise<TrackId[] | null> {
   }
 }
 
+/** Learning paths to start with, for the end of onboarding. None when the server can't be reached. */
+export async function fetchSuggestedPaths(track: TrackId, level: Difficulty, interests: TopicId[]): Promise<PathCard[]> {
+  try {
+    return (await json<{ paths: PathCard[] }>(`/api/content/suggested-paths?track=${track}&level=${level}&interests=${interests.join(",")}`)).paths;
+  } catch {
+    return [];
+  }
+}
+
 /** Posts by id, in the order asked. Missing or deleted ids are left out. */
 export async function fetchPosts(ids: string[]): Promise<PostView[]> {
   const unique = [...new Set(ids)];
@@ -174,6 +183,8 @@ export interface Summary {
   pathList?: PathCard[];
   formats: (FormatCard & { count: number })[];
   due: number;
+  /** missed quick checks in this track, latest first; missing in a summary cached before they existed */
+  missed?: { id: string; conceptId: string; title: string; topic: TopicId }[];
   /** the last answer from the server, except `due`: that counts the reviews saved on this phone */
   offline?: boolean;
 }
@@ -182,10 +193,10 @@ export interface Summary {
  * Topic counts and reviews due. Offline: the last counts, and the due reviews saved on this
  * phone, because those are the ones a review session can show.
  */
-export async function fetchSummary(input: FeedInput): Promise<Summary | null> {
+export async function fetchSummary(input: FeedInput, missed: string[] = []): Promise<Summary | null> {
   const key = `learnagram:summary:v3:${input.track}`;
   try {
-    const s = await json<Summary>("/api/content/summary", post({ track: input.track, seen: input.seen, due: input.due }));
+    const s = await json<Summary>("/api/content/summary", post({ track: input.track, seen: input.seen, due: input.due, missed }));
     try {
       localStorage.setItem(key, JSON.stringify(s));
     } catch {

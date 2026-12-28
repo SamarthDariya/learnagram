@@ -6,13 +6,14 @@ import { computeStreak, todayKey, useStore } from "@/lib/store";
 import { deleteAccountAndSignOut, GoogleButton, SignInTerms, signOutAndClear, useAccount } from "./Account";
 import { FlameIcon } from "./icons";
 import { usePublishedTracks } from "./usePublishedTracks";
+import { NeedsWork } from "./NeedsWork";
 import { useSummary } from "./useSummary";
 import { TOPIC_COLOR } from "./topicStyle";
 
 const GOAL_OPTIONS: (number | null)[] = [5, 10, 20, null];
 
 /** Lightweight progress, not an LMS dashboard (PRD §11). */
-export function ProgressView({ active, onReview }: { active: boolean; onReview: () => void }) {
+export function ProgressView({ active, onReview, onOpenConcept }: { active: boolean; onReview: () => void; onOpenConcept: (postId: string) => void }) {
   const { state, updateSettings, reset, clearLocal } = useStore();
   const account = useAccount();
   const signedIn = account.status === "authenticated";
@@ -72,6 +73,8 @@ export function ProgressView({ active, onReview }: { active: boolean; onReview: 
             </button>
           )}
         </div>
+
+        <NeedsWork key={state.track} missed={summary?.missed} onOpen={onOpenConcept} />
 
         <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="mb-3 text-sm font-semibold">Topics</p>

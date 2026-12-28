@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export const LEGAL_UPDATED = "7 December 2026";
+export const LEGAL_UPDATED = "28 December 2026";
 
 /** Optional public contact address for privacy requests (env var, see .env.example). */
 export const contactEmail = () => process.env.CONTACT_EMAIL?.trim() || null;

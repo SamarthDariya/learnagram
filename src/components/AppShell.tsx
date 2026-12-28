@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useBackHandler } from "@/lib/backStack";
 import { usePost } from "@/lib/content";
 import type { FeedMode } from "@/lib/feed";
+import { rememberOpenedPath } from "@/lib/openedPaths";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { ConceptDetail } from "./ConceptDetail";
@@ -63,6 +64,7 @@ export function AppShell() {
 
   const openFeed = (m: FeedMode) => {
     track("feed_mode", { props: { ...m } });
+    if (m.kind === "path") rememberOpenedPath(m.pathId);
     setMode(m);
     setTab("feed");
   };

@@ -81,7 +81,8 @@ Software concepts live in `src/content/concepts.ts` and JEE Physics posts in `sr
 | `src/components/Feed.tsx`, `Post.tsx` | The feed: one post per concept, swipe sideways through its slides |
 | `src/visuals/`, `src/components/Reel.tsx` | Diagrams drawn in code and the player that animates them step by step |
 | `src/auth.ts`, `src/app/api/*` | Auth.js, `/api/sync`, `/api/events`, `/api/account` |
-| `src/lib/server/rateLimit.ts` | Rate limits for the API, stored in Postgres |
+| `src/lib/server/rateLimit.ts` | Rate limits for sync and events, stored in Postgres |
+| `src/lib/server/memoryRateLimit.ts` | Rate limit for the content API, in memory per server instance |
 | `src/app/privacy`, `src/app/terms` | Privacy policy and terms |
 | `src/db/schema.ts`, `drizzle/` | Postgres tables and migrations |
 | `scripts/` | Migration runner and metrics report |

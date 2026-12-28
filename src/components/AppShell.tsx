@@ -59,15 +59,20 @@ export function AppShell() {
     }
   }, []);
 
-  if (!hydrated) return <div className="h-dvh" />;
-  if (!state.onboarded) return <div className="h-dvh">{<Onboarding />}</div>;
-
   const openFeed = (m: FeedMode) => {
     track("feed_mode", { props: { ...m } });
     if (m.kind === "path") rememberOpenedPath(m.pathId);
     setMode(m);
     setTab("feed");
   };
+
+  if (!hydrated) return <div className="h-dvh" />;
+  if (!state.onboarded)
+    return (
+      <div className="h-dvh">
+        <Onboarding onStartPath={(p) => openFeed({ kind: "path", pathId: p.id, name: p.name, postIds: p.postIds })} />
+      </div>
+    );
 
   const views: Record<Tab, React.ReactNode> = {
     feed: (
@@ -87,7 +92,7 @@ export function AppShell() {
       />
     ),
     saved: <SavedView onOpenConcept={setSheetId} />,
-    progress: <ProgressView active={tab === "progress"} onReview={() => openFeed({ kind: "review", startedAt: Date.now() })} />,
+    progress: <ProgressView active={tab === "progress"} onOpenConcept={setSheetId} onReview={() => openFeed({ kind: "review", startedAt: Date.now() })} />,
   };
 
   return (

@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { CONCEPTS, POSTS } from "@/content/catalog";
 import { PATHS, trackOfTopic } from "@/content/topics";
 import type { SceneId } from "@/content/types";
-import { feedInputFrom, type FeedInput } from "@/lib/feed";
+import { buildFeed, feedInputFrom, MAX_MISSED, type FeedInput } from "@/lib/feed";
 import { DEFAULT_STATE } from "@/lib/state";
 import { SCENE_GROUP } from "@/visuals/registry";
-import { feedPage, getPosts, indexCatalog, overlaySeed, PAGE_SIZE, publishedTracks, search, seedCatalog, summary } from "./content";
+import { feedPage, getPosts, indexCatalog, overlaySeed, PAGE_SIZE, publishedTracks, search, seedCatalog, suggestPaths, summary } from "./content";
 import { parseFeedRequest } from "./contentInput";
 
 const ix = indexCatalog(seedCatalog());
@@ -138,6 +138,114 @@ describe("tracks, topics and formats with nothing published", () => {
   });
 });
 
+describe("paths suggested in onboarding", () => {
+  const post = (id: string) => ix.byId.get(id)!;
+  const inTopic = (topic: string, difficulty: number) => ix.main.filter((p) => p.topic === topic && p.difficulty === difficulty).map((p) => p.id);
+  const imported = (id: string, topic: "databases" | "backend", postIds: string[]) => ({ id, creatorId: "learnagram", name: id, topic, description: "", postIds });
+  const withPaths = (...paths: ReturnType<typeof imported>[]) => indexCatalog({ ...seedCatalog(), paths });
+
+  it("suggests at most two of the track's paths, with published posts only", () => {
+    const track = withPaths(imported("one", "databases", ["db-index", "not-published-yet"]), imported("empty", "backend", ["not-published-yet"]));
+    expect(suggestPaths(track, fresh("se"))).toEqual([{ id: "one", name: "one", topic: "databases", description: "", postIds: ["db-index"] }]);
+    for (const t of ["se", "jee"] as const) {
+      const s = suggestPaths(ix, fresh(t));
+      expect(s.length).toBe(2);
+      expect(s.every((p) => trackOfTopic(p.topic) === t)).toBe(true);
+    }
+    expect(suggestPaths(track, fresh("jee"))).toEqual([]);
+  });
+
+  it("puts interests first, then the closest level, then the listed order", () => {
+    const easy = inTopic("backend", 1).slice(0, 2);
+    const hard = ix.main.filter((p) => p.difficulty === 3 && trackOfTopic(p.topic) === "se").slice(0, 2).map((p) => p.id);
+    expect([easy.length, hard.length]).toEqual([2, 2]);
+    const both = withPaths(imported("hard", "databases", hard), imported("easy", "backend", easy), imported("easy-2", "backend", easy));
+    const first = (level: 1 | 3, interests: FeedInput["interests"] = []) => suggestPaths(both, { track: "se", level, interests })[0].id;
+    expect(first(1)).toBe("easy");
+    expect(first(3)).toBe("hard");
+    expect(first(1, ["databases"])).toBe("hard");
+  });
+
+  it("offers a second topic when it can, but stays with the user's interests", () => {
+    const id = [post("db-index").id];
+    const three = withPaths(imported("db", "databases", id), imported("db-2", "databases", id), imported("be", "backend", id));
+    const ids = (interests: FeedInput["interests"]) => suggestPaths(three, { track: "se", level: 1, interests }).map((p) => p.id);
+    expect(ids([])).toEqual(["db", "be"]);
+    expect(ids(["databases"])).toEqual(["db", "db-2"]);
+    expect(ids(["databases", "backend"])).toEqual(["db", "be"]);
+  });
+});
+
+describe("missed quick checks in For you", () => {
+  const se = ix.main.filter((p) => trackOfTopic(p.topic) === "se");
+  const linksOf = (p: (typeof se)[number]) => [...(p.prerequisites ?? []), ...(p.related ?? [])];
+  /** the concept a post id belongs to */
+  const conceptOf = (id: string) => ix.byId.get(id)!.conceptId;
+  const jee = ix.main.filter((p) => trackOfTopic(p.topic) === "jee");
+  /** the software posts in the content files have no prerequisites, so this one is from JEE */
+  const withPrereq = jee.find((p) => p.prerequisites?.length)!;
+  const input = (missed: string[], seen = missed): FeedInput => ({ ...fresh(trackOfTopic(ix.mainByConcept.get(missed[0])!.topic)), seen, missed });
+
+  it("starts with an unseen prerequisite of the missed concept", () => {
+    for (const seed of [1, 2, 3]) expect(wholeFeed(input([withPrereq.conceptId]), seed).ids[0]).toBe(withPrereq.prerequisites![0]);
+  });
+
+  it("doesn't bring forward what the user has already seen or knows", () => {
+    const pre = withPrereq.prerequisites![0];
+    const seen = input([withPrereq.conceptId], [withPrereq.conceptId, conceptOf(pre)]);
+    // seen posts stay at the very end: these are the only two
+    expect(wholeFeed(seen, 1).ids.slice(-2)).toContain(pre);
+    const known = { ...input([withPrereq.conceptId]), known: [conceptOf(pre)] };
+    expect(wholeFeed(known, 1).ids).not.toContain(pre);
+  });
+
+  it("never lets misses take over: at most two posts each, alternating with the usual ones", () => {
+    const ordinary = (missed: string[]) => wholeFeed({ ...input(missed), missed: [] }, 5).ids;
+    const one = se.find((p) => linksOf(p).length > 2)!;
+    const moved = (missed: string[]) => {
+      const before = ordinary(missed);
+      const after = wholeFeed(input(missed), 5).ids;
+      // posts that jumped ahead of the one that used to be first
+      return after.slice(0, after.indexOf(before.find((id) => !missed.flatMap((m) => linksOf(ix.mainByConcept.get(m)!)).includes(id))!)).length;
+    };
+    expect(moved([one.conceptId])).toBeLessThanOrEqual(2);
+    const many = se.filter((p) => linksOf(p).length).slice(0, 12).map((p) => p.conceptId);
+    const links = new Set(many.flatMap((m) => linksOf(ix.mainByConcept.get(m)!)));
+    const top = wholeFeed(input(many), 5).ids.slice(0, 12);
+    expect(top.some((id) => !links.has(id))).toBe(true);
+  });
+
+  it("only reorders: every post once, the same order each time, and pages line up", () => {
+    const missed = se.filter((p) => linksOf(p).length).slice(0, 5).map((p) => p.conceptId);
+    const { ids, total } = wholeFeed(input(missed), 9);
+    expect(ids).toHaveLength(total);
+    expect([...ids].sort()).toEqual([...wholeFeed({ ...input(missed), missed: [] }, 9).ids].sort());
+    expect(wholeFeed(input(missed), 9).ids).toEqual(ids);
+    // offline, the phone runs the same function over the posts it has saved
+    expect(buildFeed({ kind: "discover" }, input(missed), 9, ix.main).map((i) => i.post.id)).toEqual(ids);
+  });
+
+  it("works offline when the linked posts aren't saved on the phone", () => {
+    const saved = jee.filter((p) => !linksOf(withPrereq).includes(p.id));
+    const items = buildFeed({ kind: "discover" }, input([withPrereq.conceptId]), 1, saved);
+    expect(items).toHaveLength(saved.length);
+  });
+
+  it("leaves topic feeds alone", () => {
+    const mode = { kind: "topic", topic: withPrereq.topic } as const;
+    const ids = (i: FeedInput) => feedPage(ix, mode, i, 4, 0, 30).items.map((x) => x.post.id);
+    expect(ids(input([withPrereq.conceptId]))).toEqual(ids({ ...input([withPrereq.conceptId]), missed: [] }));
+  });
+
+  it("sends concepts last answered wrong, most recent first, without those marked known", () => {
+    const p = (due: number, lastCorrect?: boolean) => ({ firstSeen: 1, lastSeen: 1, timesSeen: 1, box: 0, due, lastCorrect });
+    const state = { ...DEFAULT_STATE, known: ["known"], progress: { old: p(10, false), right: p(40, true), unanswered: p(50), recent: p(30, false), known: p(60, false) } };
+    expect(feedInputFrom(state).missed).toEqual(["recent", "old"]);
+    const many = Object.fromEntries(Array.from({ length: MAX_MISSED + 5 }, (_, i) => [`c${i}`, p(i, false)]));
+    expect(feedInputFrom({ ...DEFAULT_STATE, progress: many }).missed).toHaveLength(MAX_MISSED);
+  });
+});
+
 describe("content lookups", () => {
   it("returns posts by id in order and skips unknown ids", () => {
     const [a, b] = POSTS;
@@ -171,6 +279,16 @@ describe("content lookups", () => {
   });
 });
 
+describe("missed quick checks in the summary", () => {
+  it("keeps the track's own, in the order sent, with their post and title", () => {
+    const quiz = (track: FeedInput["track"]) => ix.main.filter((p) => p.question && trackOfTopic(p.topic) === track);
+    const [a, b] = quiz("se");
+    const s = summary(ix, "se", [], [], [b.conceptId, quiz("jee")[0].conceptId, "no-such-concept", a.conceptId]);
+    expect(s.missed).toEqual([b, a].map(({ id, conceptId, title, topic }) => ({ id, conceptId, title, topic })));
+    expect(summary(ix, "se", [], []).missed).toEqual([]);
+  });
+});
+
 describe("feed request validation", () => {
   const ok = { mode: { kind: "discover" }, input: fresh("se"), seed: 3, offset: 0 };
   it("accepts a valid request", () => expect(parseFeedRequest(ok)).not.toBeNull());
@@ -183,6 +301,13 @@ describe("feed request validation", () => {
   it("drops invalid ids", () => {
     const r = parseFeedRequest({ ...ok, input: { ...ok.input, seen: ["ok-id", "Bad Id", 5, "ok-id"] } });
     expect(r?.input.seen).toEqual(["ok-id"]);
+  });
+  it("accepts missed concepts, and older apps that don't send them", () => {
+    const missed = (v?: unknown) => parseFeedRequest({ ...ok, input: { ...ok.input, missed: v } })?.input.missed;
+    expect(missed(["a", "Bad Id", "a", "b"])).toEqual(["a", "b"]);
+    expect(missed()).toEqual([]);
+    expect(missed("a")).toEqual([]);
+    expect(missed(Array.from({ length: 100 }, (_, i) => `c${i}`))).toHaveLength(MAX_MISSED);
   });
 });
 

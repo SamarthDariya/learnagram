@@ -12,7 +12,7 @@ Read this file before changing architecture, adding dependencies or adding infra
   - `src/auth.ts` is Auth.js (Google, JWT sessions, users stored in Postgres).
   - `src/lib/merge.ts` merges two copies of a user's state (device and server). It is pure and covered by `merge.test.ts`.
   - `/api/sync` handles sync, `/api/events` receives tracking events (`src/lib/track.ts`), and `npm run metrics` prints the PRD success metrics.
-  - Both are rate limited in Postgres (`src/lib/server/rateLimit.ts`). `/api/account` deletes an account. `/privacy` and `/terms` describe what we store: update them when that changes.
+  - Both are rate limited in Postgres (`src/lib/server/rateLimit.ts`); `/api/content/*` (except the CDN-cached `tracks`) is limited in memory, per server instance (`memoryRateLimit.ts`). `/api/account` deletes an account. `/privacy` and `/terms` describe what we store: update them when that changes.
 - **Next and later:** GitHub issues on the project board (https://github.com/users/SamarthDariya/projects/1). `TODO.md` lists what shipped.
 - **Phase 3 (in progress):** Instagram-style posts. Each concept is a post you swipe sideways through (`src/lib/slides.ts`, `src/components/Post.tsx`).
   Visuals and "video" are drawn in code: SVG scenes in `src/visuals/scenes.tsx`, built from `src/visuals/kit.tsx`, played step by step by `Reel.tsx`.

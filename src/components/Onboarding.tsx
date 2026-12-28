@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { topicsIn, trackById, TRACKS } from "@/content/topics";
-import type { Difficulty, TopicId, TrackId } from "@/content/types";
+import type { Difficulty, PathCard, TopicId, TrackId } from "@/content/types";
+import { fetchSuggestedPaths } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { usePublishedTracks } from "./usePublishedTracks";
 
@@ -18,15 +19,42 @@ const GOALS: { value: number | null; label: string; desc: string }[] = [
   { value: null, label: "No limit", desc: "Just let me scroll" },
 ];
 
-/** Three quick screens, then straight into the feed (PRD §10, under 30 seconds). */
-export function Onboarding() {
+/** Three quick screens, a suggested learning path if the track has any, then the feed (PRD §10, under 30 seconds). */
+export function Onboarding({ onStartPath }: { onStartPath: (path: PathCard) => void }) {
   const { completeOnboarding } = useStore();
   const [step, setStep] = useState(0);
   const [track, setTrack] = useState<TrackId>("se");
   const [interests, setInterests] = useState<TopicId[]>([]);
   const [level, setLevel] = useState<Difficulty>(1);
   const isPublished = usePublishedTracks();
+  const [goal, setGoal] = useState<number | null>(null);
+  /** null while loading; empty when the track has none or the server can't be reached */
+  const [paths, setPaths] = useState<PathCard[] | null>(null);
   const levels = trackById(track).levels;
+
+  // Fetched while the goal question is on screen, so they're usually ready for the last step.
+  // The answers can't change after that: there's no way back from here.
+  const wantPaths = step >= 2;
+  useEffect(() => {
+    if (!wantPaths) return;
+    let live = true;
+    fetchSuggestedPaths(track, level, interests).then((p) => live && setPaths(p));
+    return () => {
+      live = false;
+    };
+  }, [wantPaths, track, level, interests]);
+
+  const finish = (dailyGoal: number | null) => completeOnboarding({ track, level, dailyGoal, interests });
+  const pickGoal = (g: number | null) => {
+    if (paths?.length === 0) return finish(g);
+    setGoal(g);
+    setStep(3);
+  };
+  // Nothing to suggest after all: straight to the feed.
+  const nothingToSuggest = step === 3 && paths?.length === 0;
+  useEffect(() => {
+    if (nothingToSuggest) completeOnboarding({ track, level, dailyGoal: goal, interests });
+  }, [nothingToSuggest, completeOnboarding, track, level, goal, interests]);
 
   const option = (selected: boolean) =>
     `w-full rounded-2xl border px-4 py-4 text-left transition ${selected ? "border-accent bg-accent/15" : "border-line bg-surface hover:border-accent/60"}`;
@@ -114,13 +142,47 @@ export function Onboarding() {
           <h1 className="text-3xl font-bold tracking-tight">How much time do you want to learn?</h1>
           <div className="mt-6 grid gap-3">
             {GOALS.map((g) => (
-              <button key={g.label} className={option(false)} onClick={() => completeOnboarding({ track, level, dailyGoal: g.value, interests })}>
+              <button key={g.label} className={option(false)} onClick={() => pickGoal(g.value)}>
                 <div className="font-semibold">{g.label}</div>
                 <div className="text-sm text-muted">{g.desc}</div>
               </button>
             ))}
           </div>
           <p className="mt-auto text-center text-xs text-muted">No account needed. Your progress is saved on this device.</p>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div className="anim-fade flex flex-1 flex-col">
+          <h1 className="text-3xl font-bold tracking-tight">Want a place to start?</h1>
+          <p className="mt-2 text-muted">A learning path takes you through one subject in order.</p>
+          <div className="mt-6 grid gap-3">
+            {!paths && (
+              <div className="flex justify-center py-10" role="status" aria-label="Finding learning paths">
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-accent" />
+              </div>
+            )}
+            {paths?.map((p) => (
+              <button
+                key={p.id}
+                className={option(false)}
+                onClick={() => {
+                  finish(goal);
+                  onStartPath(p);
+                }}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-semibold">{p.name}</span>
+                  <span className="shrink-0 text-xs text-muted">{p.postIds.length} posts</span>
+                </div>
+                <div className="mt-0.5 text-sm text-muted">{p.description}</div>
+              </button>
+            ))}
+          </div>
+          <button onClick={() => finish(goal)} className="brand-gradient mt-auto rounded-full py-3.5 font-semibold text-white">
+            Just show me the feed
+          </button>
+          <p className="mt-3 text-center text-xs text-muted">Every path is also in Explore.</p>
         </div>
       )}
     </div>

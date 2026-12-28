@@ -16,7 +16,7 @@ export default function PrivacyPage() {
       <ul>
         <li>
           Your progress, bookmarks, settings and the learning paths you opened are stored in your browser on this device. To pick your next posts, the app sends our server your
-          track, level and which posts you&apos;ve seen or have due for review. The server uses this to answer and doesn&apos;t store it.
+          track, level and which posts you&apos;ve seen, have due for review or got wrong. The server uses this to answer and doesn&apos;t store it.
         </li>
         <li>
           We record usage events, such as which cards you viewed, quick-check answers, bookmarks and which features you used, with the time. They are

@@ -1,7 +1,7 @@
 import "server-only";
 import { TOPICS, TRACKS } from "@/content/topics";
 import type { Difficulty, TopicId, TrackId } from "@/content/types";
-import type { FeedInput, FeedMode } from "@/lib/feed";
+import { MAX_MISSED, type FeedInput, type FeedMode } from "@/lib/feed";
 
 /** Checks what the phone sends to /api/content/*. Unknown values are rejected or dropped. */
 
@@ -53,6 +53,7 @@ export function parseInput(v: unknown): FeedInput | null {
     seen: idList(v.seen),
     known: idList(v.known),
     due: idList(v.due),
+    missed: idList(v.missed, MAX_MISSED),
   };
 }
 

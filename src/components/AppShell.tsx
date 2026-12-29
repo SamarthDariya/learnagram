@@ -32,7 +32,8 @@ export function AppShell() {
     toastTimer.current = setTimeout(() => setToastMsg(null), 2400);
   }, []);
 
-  // Shared link (/?c=<concept id>): open that concept, then tidy the address bar.
+  // "Open in the app" on a public post page, and links shared before those pages existed
+  // (/?c=<post id>): open that concept, then tidy the address bar.
   useEffect(() => {
     if (!hydrated) return;
     const url = new URL(window.location.href);

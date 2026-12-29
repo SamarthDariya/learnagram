@@ -5,6 +5,7 @@ import { levelLabel, topicById } from "@/content/topics";
 import type { PostView } from "@/content/types";
 import { DOUBLE_TAP_MS } from "@/lib/gestures";
 import { buildSlides, slideName } from "@/lib/slides";
+import { postPath } from "@/lib/excerpt";
 import { useStore } from "@/lib/store";
 import { track } from "@/lib/track";
 import { BookmarkIcon, CheckIcon, MoreIcon, PlusIcon, ShareIcon } from "./icons";
@@ -130,7 +131,7 @@ export function Post({
   };
 
   const share = async () => {
-    const url = `${window.location.origin}/?c=${encodeURIComponent(post.id)}`;
+    const url = `${window.location.origin}${postPath(post.id)}`;
     const text = `${post.hook} · ${post.title} on LearnAgram`;
     track("share", { conceptId: post.conceptId, props: { post: post.id } });
     try {

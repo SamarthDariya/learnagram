@@ -22,6 +22,8 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname.startsWith("/api/")) return;
   // the Studio is always live: never served from cache
   if (url.pathname.startsWith("/studio")) return;
+  // public post pages (and their pictures) are for readers from outside: not kept on the phone
+  if (url.pathname.startsWith("/p/")) return;
   e.respondWith(
     fetch(req)
       .then((res) => {

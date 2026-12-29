@@ -91,7 +91,7 @@ Read this file before changing architecture, adding dependencies or adding infra
     `paper-explained` (in short, the problem, the key idea, results, limits; source required), `math-intuition` (intuition, formula, what each
     part means, worked example) and `model-walkthrough` (big picture, at least two stages, optional code and training-vs-inference, failure modes) (`src/content/templates.ts`,
     synced to the DB by the seed); a repeated slot can require a minimum (`minRepeat`); every code slide is at most 15 lines (`CODE_MAX_LINES`); a new
-  format is a new template, and only a new block **type** needs renderer code (`Post.tsx`, `ConceptDetail.tsx`).
+  format is a new template, and only a new block **type** needs renderer code (`Slides.tsx`, `ConceptDetail.tsx`, `article/PostArticle.tsx`).
   - `postProblems` in `src/content/postRules.ts` is **the one validator** (template slots, item counts, lengths, quiz, source,
     diagram captions against `src/content/scenes.ts`, which a test keeps in step with the drawings).
     The content tests, the seed, and next the Studio and bulk import (#26) all use it. Don't add checks elsewhere.
@@ -100,6 +100,9 @@ Read this file before changing architecture, adding dependencies or adding infra
   - **Incidents and case studies retell public write-ups in our own words** and must link the source (`source.url`, https).
     Every number and timeline beat must match the source; don't copy text from it.
   - Software engineering posts follow "AI generates, humans curate": the owner reviews them in the PR preview before merging.
+- **Public post pages (#110):** `/p/<post id>` shows a published post as an article (`src/components/article/PostArticle.tsx`),
+  rendered on the server, with share metadata and a picture (`/p/<id>/image`). `sitemap.xml` lists them all. The app's Share uses them;
+  `/?c=<id>` opens a post in the app. A new block type needs a renderer there too. Absolute links come from `SITE_URL`, or the request's host.
 - **Tracks:** `se` (software engineering), `jee` (JEE Class 12, Physics first), `finance` and `ai` (AI & Machine Learning). Each topic belongs to a track (`src/content/topics.ts`);
   the user's `track` is a synced setting, and "For you", Explore and Progress show only that track. JEE posts live in `src/content/jee-physics.ts`,
   their diagrams in `src/visuals/physics.tsx`.

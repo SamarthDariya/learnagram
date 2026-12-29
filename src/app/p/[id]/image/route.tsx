@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { TOPIC_COLOR } from "@/components/topicStyle";
 import { topicById } from "@/content/topics";
-import { excerpt } from "@/lib/excerpt";
+import { excerpt, pictureText } from "@/lib/excerpt";
 import { contentIndex } from "@/lib/server/content";
 import { contentRateLimited } from "@/lib/server/memoryRateLimit";
 
@@ -12,7 +12,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const post = (await contentIndex()).byId.get((await params).id);
   if (!post) return new Response("Not found", { status: 404 });
   const color = TOPIC_COLOR[post.topic];
-  const hook = excerpt(post.hook, 170);
+  const hook = excerpt(pictureText(post.hook), 170);
   // no emoji: ImageResponse would fetch their pictures from another site
   return new ImageResponse(
     (
@@ -22,7 +22,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           <div style={{ marginTop: 20, fontSize: hook.length > 110 ? 50 : 62, lineHeight: 1.18 }}>{hook}</div>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 30 }}>
-          <div style={{ color: "#9b9bb0", maxWidth: 780 }}>{excerpt(post.title, 60)}</div>
+          <div style={{ color: "#9b9bb0", maxWidth: 780 }}>{excerpt(pictureText(post.title), 60)}</div>
           <div style={{ color: "#c4a5fb" }}>LearnAgram</div>
         </div>
       </div>

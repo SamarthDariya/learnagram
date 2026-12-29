@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PostArticle } from "@/components/article/PostArticle";
 import type { PostView } from "@/content/types";
-import { excerpt } from "@/lib/excerpt";
+import { excerpt, pictureText } from "@/lib/excerpt";
 import { indexCatalog, seedCatalog } from "./content";
 import { siteUrlFrom } from "./siteUrl";
 
@@ -83,6 +83,14 @@ describe("siteUrlFrom", () => {
   });
   it("doesn't put a malformed host into links", () => {
     for (const host of ['x"><script>', "a.example/evil", "user@a.example", ""]) expect(siteUrlFrom(undefined, { get: (k) => (k === "host" ? host : null) })).toBe("http://localhost:3000");
+  });
+});
+
+describe("pictureText", () => {
+  it("replaces symbols the picture font can't draw", () => {
+    expect(pictureText("A ₹20 dividend, ₹ 5 more, √n steps")).toBe("A Rs 20 dividend, Rs 5 more, square root of n steps");
+    expect(pictureText("up to 10¹⁸, 2ⁿ or 10⁻³ → x ≤ π")).toBe("up to 10^18, 2^n or 10^-3 -> x <= pi");
+    expect(pictureText("x² + 10⁴ − €5 “ok”…")).toBe("x² + 10⁴ − €5 “ok”…");
   });
 });
 
